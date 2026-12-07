@@ -1,0 +1,45 @@
+import unittest
+from datetime import datetime
+
+from brain.notes import build, clean_name
+from brain.sorter import TIMEZONE, Sorted, parse
+
+NOW = datetime(2026, 12, 7, 10, 30, tzinfo=TIMEZONE)
+
+
+def answer(**kw):
+    return {"type": "task", "title": "T", "topics": [], "remind_at": "", **kw}
+
+
+class Tests(unittest.TestCase):
+    def test_names_cannot_escape_the_vault(self):
+        self.assertEqual(clean_name("../../.brain/x"), "brain x")
+        self.assertEqual(clean_name("a [[b]]#c|d"), "a b c d")
+        self.assertEqual(parse(answer(title="///"), [], NOW).title, "Untitled")
+
+    def test_topics_reuse_existing_spelling(self):
+        self.assertEqual(parse(answer(topics=["fitness", "Fitness"]), ["Fitness"], NOW).topics, ["Fitness"])
+
+    def test_reminder_follows_summer_time(self):
+        r = parse(answer(remind_at="2027-04-05T09:00"), [], NOW)
+        self.assertEqual(r.remind_at.isoformat(), "2027-04-05T09:00:00+02:00")
+
+    def test_past_or_non_task_reminders_are_dropped(self):
+        self.assertIsNone(parse(answer(remind_at="2020-01-01T09:00"), [], NOW).remind_at)
+        self.assertIsNone(parse(answer(type="idea", remind_at="2027-04-05T09:00"), [], NOW).remind_at)
+
+    def test_unknown_type_is_rejected(self):
+        with self.assertRaises(ValueError):
+            parse(answer(type="../x"), [], NOW)
+
+    def test_note_never_overwrites_or_shadows(self):
+        files = build("hi", Sorted("idea", "Travel", ["Travel"]), NOW, ["Goals/Travel 2.md"])
+        self.assertEqual(list(files), ["Ideas/Travel 3.md", "Topics/Travel.md"])
+
+    def test_note_keeps_wording_and_links(self):
+        text = build("My *exact* words", Sorted("idea", "X", ["Tech"]), NOW, ["Topics/Tech.md"])["Ideas/X.md"]
+        self.assertIn("\nMy *exact* words\n\nRelated: [[Tech]]\n", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
