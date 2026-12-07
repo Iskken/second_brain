@@ -51,9 +51,12 @@ class Snapshot:
         return base64.b64decode(blob["content"]).decode()
 
     def commit(self, files, message):
-        """Write {path: text} as one commit on top of this snapshot, all or nothing."""
+        """Write {path: text} as one commit on top of this snapshot. A text of None deletes the file."""
         call = self.vault._call
-        entries = [{"path": p, "mode": "100644", "type": "blob", "content": t} for p, t in files.items()]
+        entries = [
+            {"path": p, "mode": "100644", "type": "blob", **({"sha": None} if t is None else {"content": t})}
+            for p, t in files.items()
+        ]
         tree = call("POST", "git/trees", {"base_tree": self.sha, "tree": entries})["sha"]
         new = call("POST", "git/commits", {"message": message, "tree": tree, "parents": [self.sha]})["sha"]
         try:

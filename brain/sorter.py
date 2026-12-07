@@ -1,5 +1,6 @@
 """Ask Gemini what a message is and what it is about."""
 import json
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -11,6 +12,7 @@ from .notes import FOLDERS, clean_name
 
 TIMEZONE = ZoneInfo("Europe/Budapest")
 MODEL = "gemini-3.5-flash-lite"
+BACKUP_MODEL = "gemini-3.6-flash"  # used when the main model is overloaded
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 
 PROMPT = """You file personal notes into an Obsidian vault. The user message is a note to file.
@@ -65,13 +67,23 @@ class Sorted:
     remind_at: datetime | None = None
 
 
-def sort(message, topics, api_key, now=None, model=MODEL):
+def sort(message, topics, api_key, now=None, models=(MODEL, BACKUP_MODEL)):
     now = now or datetime.now(TIMEZONE)
+    for model in models:
+        try:
+            return _sort(message, topics, api_key, now, model)
+        except SortError as e:
+            print(f"{model}: {e}", file=sys.stderr)
+            error = e
+    raise error
+
+
+def _sort(message, topics, api_key, now, model):
     raw = _ask(message, topics, api_key, now, model)
     try:
         return parse(json.loads(raw), topics, now)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        raise SortError(f"unusable answer from Gemini: {raw!r}") from e
+        raise SortError("unusable answer from Gemini") from e  # not logged: it echoes the note
 
 
 def parse(data, existing, now):
@@ -116,9 +128,9 @@ def _ask(message, topics, api_key, now, model):
         json.dumps(body).encode(),
         {"Content-Type": "application/json", "x-goog-api-key": api_key},
     )
-    for attempt in range(3):
+    for attempt in range(2):
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=20) as response:
                 answer = json.load(response)
             parts = answer["candidates"][0]["content"]["parts"]
             return "".join(p.get("text", "") for p in parts if not p.get("thought"))
@@ -130,6 +142,6 @@ def _ask(message, topics, api_key, now, model):
             error = SortError(f"could not reach Gemini: {e}")
         except (ValueError, KeyError, IndexError, TypeError) as e:
             raise SortError("Gemini returned no answer") from e
-        if attempt < 2:
-            time.sleep(2 * (attempt + 1))
+        if attempt == 0:
+            time.sleep(2)
     raise error

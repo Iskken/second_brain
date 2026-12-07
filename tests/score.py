@@ -19,7 +19,7 @@ took = []
 for s in samples:
     start = time.time()
     try:
-        r = sort(s["message"], TOPICS, os.environ["GEMINI_API_KEY"], datetime.fromisoformat(s["now"]), model)
+        r = sort(s["message"], TOPICS, os.environ["GEMINI_API_KEY"], datetime.fromisoformat(s["now"]), [model])
     except SortError as e:
         errors += 1
         print(f"ERROR {s['message'][:60]!r}: {e}")

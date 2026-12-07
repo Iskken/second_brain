@@ -89,7 +89,7 @@ The bot sends a summary; nothing changes until the pull request is merged.
 
 | Failure | Result |
 |---|---|
-| Gemini is down or returns bad JSON | Save the message unsorted in `Inbox` |
+| Gemini is overloaded or returns bad JSON | Try `gemini-3.6-flash`; if that fails too, save unsorted in `Inbox` (`python3 -m brain.resort` retries) |
 | GitHub is down | Return an error so Telegram retries |
 | Telegram sends a message twice | `update_id` prevents a second note |
 | The vault changed during a save | Reload and retry the commit; never force-push |

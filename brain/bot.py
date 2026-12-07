@@ -8,6 +8,7 @@ from .notes import FOLDERS, build
 from .sorter import TIMEZONE, Sorted, SortError
 
 REMINDERS = ".brain/reminders.json"
+UNSORTED = "Unsorted"
 ATTEMPTS = 5
 
 
@@ -61,24 +62,33 @@ def save(update_id, text, created, vault, sort):
     try:
         note, sorted_ok = sort(text, topics, created), True
     except SortError:
-        note, sorted_ok = Sorted("inbox", created.strftime("Unsorted %Y-%m-%d %H.%M.%S")), False
+        note, sorted_ok = Sorted("inbox", created.strftime(f"{UNSORTED} %Y-%m-%d %H.%M.%S")), False
 
     def write(s):
         if is_done(s, log):
             return None
-        files = build(text, note, created, [p for p in s.paths if p.endswith(".md")])
-        path = next(iter(files))
-        if note.remind_at:
-            reminders = json.loads(s.read(REMINDERS)) if REMINDERS in s.files else []
-            reminders.append({"id": update_id, "note": path, "text": text, "remind_at": note.remind_at.isoformat()})
-            files[REMINDERS] = dump(reminders)
-        files[log] = dump({**record, "note": path})
+        files = note_files(s, log, record, note)
         s.commit(files, f"Add note to {FOLDERS[note.type]}")
-        return path
+        return True
 
     if retry(vault, write) is None:
         return None
     return confirmation(note, sorted_ok)
+
+
+def note_files(snapshot, log, record, note):
+    """Everything to commit for a note: the note, new topics, its reminder and its log entry."""
+    created = datetime.fromisoformat(record["created"])
+    files = build(record["message"], note, created, [p for p in snapshot.paths if p.endswith(".md")])
+    path = next(iter(files))
+    if note.remind_at:
+        reminders = json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
+        update_id = int(log.rsplit("/", 1)[-1].removesuffix(".json"))
+        at = note.remind_at.isoformat()
+        reminders.append({"id": update_id, "note": path, "text": record["message"], "remind_at": at})
+        files[REMINDERS] = dump(reminders)
+    files[log] = dump({**record, "note": path})
+    return files
 
 
 def store(snapshot, log, record):

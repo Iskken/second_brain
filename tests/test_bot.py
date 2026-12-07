@@ -10,7 +10,9 @@ from unittest import mock
 import api.telegram as endpoint
 from brain.bot import REMINDERS, handle
 from brain.github import Conflict
-from brain.sorter import TIMEZONE, Sorted, SortError
+from brain.resort import resort
+from brain.sorter import BACKUP_MODEL, TIMEZONE, Sorted, SortError
+from brain.sorter import sort as real_sort
 
 ME = 1
 
@@ -38,7 +40,11 @@ class FakeSnapshot:
             self.vault.version += 1
         if self.version != self.vault.version:
             raise Conflict
-        self.vault.store.update(files)
+        for path, text in files.items():
+            if text is None:
+                del self.vault.store[path]
+            else:
+                self.vault.store[path] = text
         self.vault.version += 1
 
 
@@ -114,11 +120,41 @@ class BotTests(unittest.TestCase):
             self.run_bot(update(id=i), lambda *a: Sorted("task", "T", [], at))
         self.assertEqual([r["id"] for r in json.loads(self.vault.store[REMINDERS])], [1, 2])
 
+    def test_resort_moves_failed_notes_only(self):
+        self.run_bot(update("a", id=1), broken)
+        self.run_bot(update("b", id=2))
+        with mock.patch("builtins.print"):
+            resort(self.vault, idea, save=False)
+            self.assertEqual(sum(p.startswith("Inbox/") for p in self.vault.store), 1)
+            resort(self.vault, idea, save=True)
+        self.assertEqual(sum(p.startswith("Inbox/") for p in self.vault.store), 0)
+        self.assertIn("\na\n", self.vault.store["Ideas/Title 2.md"])
+        self.assertIn("Ideas/Title 2.md", self.vault.store[".brain/messages/1.json"])
+
+    def test_resort_leaves_edited_notes(self):
+        self.run_bot(update("a"), broken)
+        path = next(p for p in self.vault.store if p.startswith("Inbox/"))
+        self.vault.store[path] += "my edit"
+        with mock.patch("builtins.print"):
+            resort(self.vault, idea, save=True)
+        self.assertIn(path, self.vault.store)
+
     def test_photo_is_not_silently_lost(self):
         u = update()
         del u["message"]["text"]
         self.run_bot(u)
         self.assertIn("wasn't saved", self.telegram.sent[0])
+
+
+class BackupModelTests(unittest.TestCase):
+    def test_backup_is_used_when_main_model_fails(self):
+        def ask(message, topics, key, now, model):
+            if model != BACKUP_MODEL:
+                raise SortError("503")
+            return '{"type": "idea", "title": "T", "topics": [], "remind_at": ""}'
+
+        with mock.patch("brain.sorter._ask", ask), mock.patch("builtins.print"):
+            self.assertEqual(real_sort("x", [], "k").title, "T")
 
 
 class EndpointTests(unittest.TestCase):
