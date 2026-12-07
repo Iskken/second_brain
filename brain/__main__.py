@@ -7,6 +7,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from . import links
 from .notes import QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError, sort
 
@@ -38,18 +39,22 @@ def main():
         parser.error("GEMINI_API_KEY is missing from .env")
 
     paths = [p.relative_to(args.vault).as_posix() for p in args.vault.rglob("*.md")]
-    topics = describe_topics({p: (args.vault / p).read_text() for p in paths if p.startswith("Topics/")})
+    notes = {p: (args.vault / p).read_text() for p in paths}
+    body, tags = links.split(args.message)
     now = datetime.now(TIMEZONE)
     try:
-        note = sort(args.message, topics, key, now)
+        note = sort(body, describe_topics(notes), key, now)
     except SortError as e:
         print(f"Could not sort, using Inbox: {e}\n")
         note = Sorted("inbox", now.strftime("Unsorted %Y-%m-%d %H.%M.%S"))
 
+    links.apply(note, tags, notes)
+    for line in note.unclear:
+        print(f"Not linked: {line}")
     if note.type == QUICK:
         print(f"Quick reminder, no note: {note.title} at {note.remind_at}. Only the bot can send it.")
         return
-    for path, text in build(args.message, note, now, paths).items():
+    for path, text in build(body, note, now, paths).items():
         print(f"── {path}\n{text}")
         if args.save:
             target = args.vault / path

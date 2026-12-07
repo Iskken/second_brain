@@ -6,6 +6,7 @@ import traceback
 import urllib.request
 from datetime import datetime
 
+from . import links
 from .github import Conflict
 from .notes import FOLDERS, NEW_TOPIC, QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError
@@ -176,11 +177,12 @@ def save(update_id, text, created, vault, sort):
     if is_done(snapshot, log):
         return None
 
-    topics = describe_topics(snapshot.read_all())
+    notes = snapshot.read_all()
     try:
-        note, sorted_ok = sort(text, topics, created), True
+        note, sorted_ok = classify(text, notes, created, sort), True
     except SortError:
         note, sorted_ok = Sorted("inbox", f"{UNSORTED} {update_id}"), False
+        links.apply(note, links.split(text)[1], notes)
 
     def write(s):
         if is_done(s, log):
@@ -194,16 +196,22 @@ def save(update_id, text, created, vault, sort):
     return confirmation(note, sorted_ok)
 
 
+def classify(text, notes, created, sort):
+    body, tags = links.split(text)
+    return links.apply(sort(body, describe_topics(notes), created), tags, notes)
+
+
 def note_files(snapshot, log, record, note):
     """Everything to commit for a note: the note, new topics, its reminder and its log entry."""
     created = datetime.fromisoformat(record["created"])
-    files = build(record["message"], note, created, [p for p in snapshot.paths if p.endswith(".md")])
+    body = links.split(record["message"])[0]
+    files = build(body, note, created, [p for p in snapshot.paths if p.endswith(".md")])
     path = next(iter(files), None)  # None for a quick reminder
     if note.remind_at:
         reminders = json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
         update_id = int(log.rsplit("/", 1)[-1].removesuffix(".json"))
         at = note.remind_at.isoformat()
-        reminders.append({"id": update_id, "title": note.title, "text": record["message"], "remind_at": at})
+        reminders.append({"id": update_id, "title": note.title, "text": body, "remind_at": at})
         files[REMINDERS] = dump(reminders)
     files[log] = dump({
         **record,
@@ -233,13 +241,13 @@ def retry(vault, action):
 
 
 def confirmation(note, sorted_ok):
-    if not sorted_ok:
-        return "Saved to Inbox. I couldn't sort this one."
     if note.type == QUICK:
         return f"I'll remind you: {note.title}\n{note.remind_at:%a %d %b %Y, %H:%M} (no note saved)"
-    text = f"Saved to {FOLDERS[note.type]}: {note.title}"
+    text = f"Saved to {FOLDERS[note.type]}: {note.title}" if sorted_ok else "Saved to Inbox. I couldn't sort this one."
     if note.topics:
         text += f"\nLinked to {', '.join(note.topics)}"
+    if note.unclear:
+        text += f"\nNot linked, because {'; '.join(note.unclear)}"
     if note.remind_at:
         text += f"\nReminder: {note.remind_at:%a %d %b %Y, %H:%M}"
     return text

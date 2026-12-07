@@ -6,10 +6,10 @@ import sys
 from datetime import datetime
 
 from .__main__ import load_env
-from .bot import UNSORTED, confirmation, note_files, retry
+from .bot import UNSORTED, classify, confirmation, fingerprint, note_files, retry
 from .github import Vault
-from .notes import QUICK, build, describe_topics
-from .sorter import TIMEZONE, Sorted, SortError, sort
+from .notes import QUICK
+from .sorter import TIMEZONE, SortError, sort
 
 
 def resort(vault, sort, save, limit=None):
@@ -28,13 +28,11 @@ def move(s, old, sort, save):
         return None
     record = json.loads(s.read(log))
     created = datetime.fromisoformat(record["created"])
-    original = build(record["message"], Sorted("inbox", title), created, [])[old]
-    if s.read(old).strip() != original.strip():
+    if fingerprint(s.read(old)) != record.get("hash"):
         return None  # edited by hand, so leave it alone
 
-    topics = describe_topics(s.read_all())
     try:
-        note = sort(record["message"], topics, created)
+        note = classify(record["message"], s.read_all(), created, sort)
     except SortError:
         return None
     if note.remind_at and note.remind_at <= datetime.now(TIMEZONE):

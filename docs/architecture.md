@@ -80,6 +80,12 @@ the oldest notes are left out and the reply says so; that is the point to add se
 Every confirmation has an Undo button. It removes the note, its reminder, the stored message, and any
 topic it created that nothing else links to. A note edited in Obsidian is kept. Git history still has the rest.
 
+## Choosing links
+
+Hashtags replace the guessed links: `fix the login bug #tech #digital` links only to those two.
+A tag can name any topic or note, in full or in part, or an alias from its Obsidian properties.
+If it fits nothing, it becomes a new topic; if it fits several, it is left off and the reply says so.
+
 ## Reminders
 
 - Pending reminders live in `.brain/reminders.json`, so each check reads one file.

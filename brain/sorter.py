@@ -62,6 +62,7 @@ class Sorted:
     title: str
     topics: list[str] = field(default_factory=list)
     remind_at: datetime | None = None
+    unclear: list[str] = field(default_factory=list)  # hashtags that fit several notes
 
 
 def sort(message, topics, api_key, now=None, models=(MODEL, BACKUP_MODEL)):
