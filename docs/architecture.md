@@ -72,7 +72,8 @@ the title (filename), type, links, and reminder time.
 ## Reminders
 
 - Pending reminders live in `.brain/reminders.json`, so each check reads one file.
-- The check endpoint requires a secret, sends everything due, then marks it sent.
+- The check endpoint requires a secret, sends everything due, then removes it from the list.
+- Every 15 minutes, the same check retries one unsorted `Inbox` note.
 - Times are read as `Europe/Budapest`, which handles summer and winter time.
 - First-version limit: editing `remind_at` in Obsidian does not reschedule the reminder.
 
@@ -89,7 +90,7 @@ The bot sends a summary; nothing changes until the pull request is merged.
 
 | Failure | Result |
 |---|---|
-| Gemini is overloaded or returns bad JSON | Try `gemini-3.6-flash`; if that fails too, save unsorted in `Inbox` (`python3 -m brain.resort` retries) |
+| Gemini is overloaded or returns bad JSON | Try `gemini-3.6-flash`; if that fails too, save unsorted in `Inbox` and retry automatically |
 | GitHub is down | Return an error so Telegram retries |
 | Telegram sends a message twice | `update_id` prevents a second note |
 | The vault changed during a save | Reload and retry the commit; never force-push |

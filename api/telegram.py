@@ -1,5 +1,4 @@
 """Vercel function that Telegram calls for each message."""
-import hmac
 import json
 import os
 import sys
@@ -9,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from brain.auth import matches
 from brain.bot import Telegram, handle
 from brain.github import Vault
 from brain.sorter import sort
@@ -16,14 +16,9 @@ from brain.sorter import sort
 MAX_BODY = 1_000_000
 
 
-def authorized(header):
-    secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
-    return bool(secret) and hmac.compare_digest(secret.encode(), (header or "").encode())
-
-
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        if not authorized(self.headers.get("X-Telegram-Bot-Api-Secret-Token")):
+        if not matches("TELEGRAM_WEBHOOK_SECRET", self.headers.get("X-Telegram-Bot-Api-Secret-Token")):
             return self.finish_with(401)
         try:
             length = int(self.headers.get("Content-Length", 0))

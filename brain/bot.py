@@ -62,7 +62,7 @@ def save(update_id, text, created, vault, sort):
     try:
         note, sorted_ok = sort(text, topics, created), True
     except SortError:
-        note, sorted_ok = Sorted("inbox", created.strftime(f"{UNSORTED} %Y-%m-%d %H.%M.%S")), False
+        note, sorted_ok = Sorted("inbox", f"{UNSORTED} {update_id}"), False
 
     def write(s):
         if is_done(s, log):

@@ -1,55 +1,57 @@
 """Sort notes that failed the first time:  python3 -m brain.resort [--save]"""
 import json
 import os
+import re
 import sys
 from datetime import datetime
 
 from .__main__ import load_env
-from .bot import UNSORTED, note_files, retry
+from .bot import UNSORTED, confirmation, note_files, retry
 from .github import Vault
 from .notes import FOLDERS, build
 from .sorter import TIMEZONE, Sorted, SortError, sort
 
 
-def resort(vault, sort, save):
-    stuck = f"Inbox/{UNSORTED} "
-    logs = [p for p in vault.load().paths if p.startswith(".brain/messages/")]
-    for log in sorted(logs):
+def resort(vault, sort, save, limit=None):
+    """Return a confirmation for each note sorted."""
+    done = []
+    for old in sorted(p for p in vault.load().paths if re.fullmatch(rf"Inbox/{UNSORTED} \d+\.md", p))[:limit]:
+        if text := retry(vault, lambda s: move(s, old, sort, save)):
+            done.append(text)
+    return done
 
-        def move(s):
-            record = json.loads(s.read(log))
-            old = record.get("note", "")
-            if not old.startswith(stuck) or old not in s.files:
-                return
-            created = datetime.fromisoformat(record["created"])
-            title = old.removeprefix("Inbox/").removesuffix(".md")
-            original = build(record["message"], Sorted("inbox", title), created, [])
-            if s.read(old).strip() != original[old].strip():
-                print(f"Skipped, edited since: {old}")
-                return
-            topics = sorted(p[7:-3] for p in s.paths if p.startswith("Topics/") and p.endswith(".md"))
-            try:
-                note = sort(record["message"], topics, created)
-            except SortError:
-                print(f"Still can't sort: {old}")
-                return
-            if note.remind_at and note.remind_at <= datetime.now(TIMEZONE):
-                note.remind_at = None
-            files = note_files(s, log, record, note)
-            print(f"{old} -> {next(iter(files))} {note.topics} {note.remind_at or ''}")
-            if save:
-                s.commit({**files, old: None}, f"Move note to {FOLDERS[note.type]}")
 
-        retry(vault, move)
+def move(s, old, sort, save):
+    title = old.removeprefix("Inbox/").removesuffix(".md")
+    log = f".brain/messages/{title.removeprefix(UNSORTED + ' ')}.json"
+    if old not in s.files or log not in s.files:
+        return None
+    record = json.loads(s.read(log))
+    created = datetime.fromisoformat(record["created"])
+    original = build(record["message"], Sorted("inbox", title), created, [])[old]
+    if s.read(old).strip() != original.strip():
+        return None  # edited by hand, so leave it alone
+
+    topics = sorted(p[7:-3] for p in s.paths if p.startswith("Topics/") and p.endswith(".md"))
+    try:
+        note = sort(record["message"], topics, created)
+    except SortError:
+        return None
+    if note.remind_at and note.remind_at <= datetime.now(TIMEZONE):
+        note.remind_at = None
+    if save:
+        s.commit({**note_files(s, log, record, note), old: None}, f"Move note to {FOLDERS[note.type]}")
+    return confirmation(note, True)
 
 
 if __name__ == "__main__":
     load_env()
     save = "--save" in sys.argv[1:]
-    resort(
+    for line in resort(
         Vault(os.environ.get("VAULT_REPO", "Iskken/Memory_Vault"), os.environ["GITHUB_TOKEN"]),
         lambda text, topics, now: sort(text, topics, os.environ["GEMINI_API_KEY"], now),
         save,
-    )
+    ):
+        print(line)
     if not save:
         print("Preview only. Add --save to move the notes.")
