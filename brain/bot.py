@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import traceback
 import urllib.request
 from datetime import datetime
 
@@ -34,6 +35,9 @@ class Telegram:
             extra["reply_markup"] = {"inline_keyboard": [[{"text": "Undo", "callback_data": f"undo:{undo}"}]]}
         self.call("sendMessage", chat_id=chat, text=text, **extra)
 
+    def typing(self, chat):
+        self.call("sendChatAction", chat_id=chat, action="typing")
+
     def answer_button(self, query, text):
         """Stop the button's spinner and replace its message."""
         self.call("answerCallbackQuery", callback_query_id=query["id"])
@@ -41,7 +45,7 @@ class Telegram:
         self.call("editMessageText", chat_id=message["chat"]["id"], message_id=message["message_id"], text=text)
 
 
-def handle(update, user_id, vault, telegram, sort):
+def handle(update, user_id, vault, telegram, sort, ask=None):
     """Save the update's message as a note. Raising makes Telegram retry."""
     if "callback_query" in update:
         return press(update["callback_query"], user_id, vault, telegram)
@@ -55,12 +59,33 @@ def handle(update, user_id, vault, telegram, sort):
         reply(telegram, user_id, "I can only save text for now, so this wasn't saved.")
         return
     if text == "/start":
-        reply(telegram, user_id, "Send me anything, and I'll file it in your vault.")
+        reply(telegram, user_id, "Send me anything, and I'll file it in your vault. Use /ask to ask about your notes.")
         return
+    if match := re.match(r"/ask(@\w+)?(\s+|$)", text, re.IGNORECASE):
+        return answer(text[match.end():], user_id, vault, telegram, ask)
 
     result = save(update["update_id"], text, datetime.fromtimestamp(message["date"], TIMEZONE), vault, sort)
     if result:
         reply(telegram, user_id, result, update["update_id"])
+
+
+def answer(question, user_id, vault, telegram, ask):
+    """Answer from the notes, saving nothing. Never raises: a retry would answer twice."""
+    if not question:
+        reply(telegram, user_id, "Add your question, like: /ask what ideas have I had about cooking?")
+        return
+    try:
+        telegram.typing(user_id)
+    except OSError:
+        pass
+    try:
+        snapshot = vault.load()
+        reminders = json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
+        text = ask(question, snapshot.read_all(), reminders)
+    except Exception:
+        traceback.print_exc()
+        text = "I couldn't answer that just now. Please try again in a minute."
+    reply(telegram, user_id, text)
 
 
 def press(query, user_id, vault, telegram):

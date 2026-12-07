@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from brain.ask import ask
 from brain.auth import matches
 from brain.bot import Telegram, handle
 from brain.github import Vault
@@ -30,6 +31,7 @@ class handler(BaseHTTPRequestHandler):
                 Vault(os.environ.get("VAULT_REPO", "Iskken/Memory_Vault"), os.environ["GITHUB_TOKEN"]),
                 Telegram(os.environ["TELEGRAM_BOT_TOKEN"]),
                 lambda text, topics, now: sort(text, topics, os.environ["GEMINI_API_KEY"], now),
+                lambda question, notes, reminders: ask(question, notes, reminders, os.environ["GEMINI_API_KEY"]),
             )
         except Exception:
             traceback.print_exc()

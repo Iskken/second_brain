@@ -69,6 +69,12 @@ the title (filename), type, links, and reminder time.
 5. In **one commit**: write the note, any new topics and reminder, and mark the message done.
 6. Reply, e.g. "Saved to Tasks, linked to Health. Reminder: tomorrow 15:00".
 
+## Asking questions
+
+`/ask` sends the question and the whole vault to Gemini, which must answer only from the notes and name
+the ones it used. Nothing is saved, and each question stands alone. Past about 300,000 characters,
+the oldest notes are left out and the reply says so; that is the point to add search.
+
 ## Undo
 
 Every confirmation has an Undo button. It removes the note, its reminder, the stored message, and any
@@ -124,4 +130,4 @@ Notes pass through Telegram, Vercel, Gemini, and GitHub; they are not end-to-end
 6. **Reminders**: cron-job.org and the check endpoint
 7. **Monthly cleanup**: once there are enough notes to reorganize
 
-Later: move buttons, folder suggestions, voice messages, asking questions of your notes.
+Later: move buttons, folder suggestions, voice messages.

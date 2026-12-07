@@ -59,6 +59,9 @@ class FakeTelegram:
         self.sent.append(text)
         self.buttons.append(undo)
 
+    def typing(self, chat):
+        pass
+
     def answer_button(self, query, text):
         self.edits.append(text)
 

@@ -18,5 +18,6 @@ telegram.call(
     max_connections=1,
     drop_pending_updates=first_time,  # discard messages sent during setup
 )
+telegram.call("setMyCommands", commands=[{"command": "ask", "description": "Ask about your notes"}])
 info = telegram.call("getWebhookInfo")
 print(info["url"], "| last error:", info.get("last_error_message", "none"))
