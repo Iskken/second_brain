@@ -11,6 +11,9 @@ FOLDERS = {
 }
 
 
+QUICK = "reminder"  # sent once and never saved as a note
+
+
 def clean_name(text):
     """Make text safe as a filename and as an Obsidian [[link]]."""
     text = re.sub(r'[\\/:*?"<>|#^\[\]\x00-\x1f]', " ", str(text))
@@ -20,6 +23,8 @@ def clean_name(text):
 
 def build(message, note, created, existing_paths):
     """Return {path: content} for the note and any new topics."""
+    if note.type == QUICK:
+        return {}
     used = {p.rsplit("/", 1)[-1].removesuffix(".md").casefold() for p in existing_paths}
     used_topics = used | {t.casefold() for t in note.topics}
 

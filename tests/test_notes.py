@@ -28,6 +28,14 @@ class Tests(unittest.TestCase):
         self.assertIsNone(parse(answer(remind_at="2020-01-01T09:00"), [], NOW).remind_at)
         self.assertIsNone(parse(answer(type="idea", remind_at="2027-04-05T09:00"), [], NOW).remind_at)
 
+    def test_quick_reminder_becomes_a_task_unless_it_will_be_sent_soon(self):
+        def kind(at):
+            return parse(answer(type="reminder", remind_at=at, topics=["X"]), [], NOW).type
+
+        self.assertEqual(kind("2026-12-07T10:33"), "reminder")
+        for at in ("", "2026-12-07T10:00", "2026-12-09T10:00"):
+            self.assertEqual(kind(at), "task")
+
     def test_unknown_type_is_rejected(self):
         with self.assertRaises(ValueError):
             parse(answer(type="../x"), [], NOW)

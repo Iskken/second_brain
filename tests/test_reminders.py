@@ -37,6 +37,22 @@ class ReminderTests(unittest.TestCase):
         self.assertEqual(self.telegram.sent, ["⏰ Task 1\n\ntext 1"])
         self.assertEqual(self.pending(), [2])
 
+    def test_quick_reminder_is_sent_without_leaving_a_note(self):
+        u, bot = update("drink"), FakeTelegram()
+        for _ in range(2):  # Telegram may deliver twice
+            handle(u, ME, self.vault, bot, lambda *a: Sorted("reminder", "Drink", [], DUE))
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("no note saved", bot.sent[0])
+        self.tick()
+        self.assertEqual(self.telegram.sent, ["⏰ Drink\n\ndrink"])
+        self.assertFalse([p for p in self.vault.store if p.endswith(".md")])
+
+    def test_late_quick_reminder_from_inbox_is_kept_as_a_task(self):
+        handle(update("drink"), ME, self.vault, FakeTelegram(), broken)
+        past = datetime(2020, 1, 1, tzinfo=TIMEZONE)
+        self.tick(DUE.replace(minute=15), lambda *a: Sorted("reminder", "Drink", [], past))
+        self.assertIn("Tasks/Drink.md", self.vault.store)
+
     def test_missed_checks_catch_up(self):
         self.add(1, DUE)
         self.tick(DUE + timedelta(days=2))

@@ -29,9 +29,9 @@ for s in samples:
     bad = []
     if r.type not in s["types"]:
         bad.append(f"type {r.type}, wanted {'/'.join(s['types'])}")
-    if missing := set(s["topics"]) - set(r.topics):
+    if r.type != "reminder" and (missing := set(s["topics"]) - set(r.topics)):
         bad.append(f"missing topics {sorted(missing)}")
-    if not r.topics and not {"inbox", "inspiration"} & set(s["types"]):
+    if r.type != "reminder" and not r.topics and not {"inbox", "inspiration"} & set(s["types"]):
         bad.append("no topics")
     if r.remind_at != want:
         bad.append(f"reminder {r.remind_at}, wanted {want}")

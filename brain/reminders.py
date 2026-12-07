@@ -45,5 +45,4 @@ def load(snapshot):
 
 
 def message(reminder):
-    title = reminder["note"].rsplit("/", 1)[-1].removesuffix(".md")
-    return f"⏰ {title}\n\n{reminder['text'][:MAX_TEXT]}"
+    return f"⏰ {reminder.get('title', 'Reminder')}\n\n{reminder['text'][:MAX_TEXT]}"

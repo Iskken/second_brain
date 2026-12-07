@@ -73,6 +73,8 @@ the title (filename), type, links, and reminder time.
 
 - Pending reminders live in `.brain/reminders.json`, so each check reads one file.
 - The check endpoint requires a secret, sends everything due, then removes it from the list.
+- Quick reminders due within 24 hours ("drink water in 3 minutes") are sent without saving a note.
+  If in doubt, it is a task and gets one.
 - Every 15 minutes, the same check retries one unsorted `Inbox` note.
 - Times are read as `Europe/Budapest`, which handles summer and winter time.
 - First-version limit: editing `remind_at` in Obsidian does not reschedule the reminder.

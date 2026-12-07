@@ -4,7 +4,7 @@ import urllib.request
 from datetime import datetime
 
 from .github import Conflict
-from .notes import FOLDERS, build
+from .notes import FOLDERS, QUICK, build
 from .sorter import TIMEZONE, Sorted, SortError
 
 REMINDERS = ".brain/reminders.json"
@@ -68,7 +68,7 @@ def save(update_id, text, created, vault, sort):
         if is_done(s, log):
             return None
         files = note_files(s, log, record, note)
-        s.commit(files, f"Add note to {FOLDERS[note.type]}")
+        s.commit(files, "Add reminder" if note.type == QUICK else f"Add note to {FOLDERS[note.type]}")
         return True
 
     if retry(vault, write) is None:
@@ -80,12 +80,12 @@ def note_files(snapshot, log, record, note):
     """Everything to commit for a note: the note, new topics, its reminder and its log entry."""
     created = datetime.fromisoformat(record["created"])
     files = build(record["message"], note, created, [p for p in snapshot.paths if p.endswith(".md")])
-    path = next(iter(files))
+    path = next(iter(files), None)  # None for a quick reminder
     if note.remind_at:
         reminders = json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
         update_id = int(log.rsplit("/", 1)[-1].removesuffix(".json"))
         at = note.remind_at.isoformat()
-        reminders.append({"id": update_id, "note": path, "text": record["message"], "remind_at": at})
+        reminders.append({"id": update_id, "title": note.title, "text": record["message"], "remind_at": at})
         files[REMINDERS] = dump(reminders)
     files[log] = dump({**record, "note": path})
     return files
@@ -112,6 +112,8 @@ def retry(vault, action):
 def confirmation(note, sorted_ok):
     if not sorted_ok:
         return "Saved to Inbox. I couldn't sort this one."
+    if note.type == QUICK:
+        return f"I'll remind you: {note.title}\n{note.remind_at:%a %d %b %Y, %H:%M} (no note saved)"
     text = f"Saved to {FOLDERS[note.type]}: {note.title}"
     if note.topics:
         text += f"\nLinked to {', '.join(note.topics)}"

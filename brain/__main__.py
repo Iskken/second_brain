@@ -7,7 +7,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from .notes import build
+from .notes import QUICK, build
 from .sorter import TIMEZONE, Sorted, SortError, sort
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,6 +46,9 @@ def main():
         print(f"Could not sort, using Inbox: {e}\n")
         note = Sorted("inbox", now.strftime("Unsorted %Y-%m-%d %H.%M.%S"))
 
+    if note.type == QUICK:
+        print(f"Quick reminder, no note: {note.title} at {note.remind_at}. Only the bot can send it.")
+        return
     for path, text in build(args.message, note, now, paths).items():
         print(f"── {path}\n{text}")
         if args.save:

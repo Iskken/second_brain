@@ -8,7 +8,7 @@ from datetime import datetime
 from .__main__ import load_env
 from .bot import UNSORTED, confirmation, note_files, retry
 from .github import Vault
-from .notes import FOLDERS, build
+from .notes import QUICK, build
 from .sorter import TIMEZONE, Sorted, SortError, sort
 
 
@@ -39,8 +39,10 @@ def move(s, old, sort, save):
         return None
     if note.remind_at and note.remind_at <= datetime.now(TIMEZONE):
         note.remind_at = None
+        if note.type == QUICK:
+            note.type = "task"  # too late to send, so keep it as a note
     if save:
-        s.commit({**note_files(s, log, record, note), old: None}, f"Move note to {FOLDERS[note.type]}")
+        s.commit({**note_files(s, log, record, note), old: None}, "Sort note from Inbox")
     return confirmation(note, True)
 
 
