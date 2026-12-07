@@ -1,0 +1,153 @@
+import http.client
+import json
+import os
+import threading
+import unittest
+from datetime import datetime
+from http.server import HTTPServer
+from unittest import mock
+
+import api.telegram as endpoint
+from brain.bot import REMINDERS, handle
+from brain.github import Conflict
+from brain.sorter import TIMEZONE, Sorted, SortError
+
+ME = 1
+
+
+class FakeVault:
+    def __init__(self):
+        self.store, self.version, self.conflicts = {}, 0, 0
+
+    def load(self):
+        return FakeSnapshot(self)
+
+
+class FakeSnapshot:
+    def __init__(self, vault):
+        self.vault, self.files, self.version = vault, dict(vault.store), vault.version
+
+    paths = property(lambda self: list(self.files))
+
+    def read(self, path):
+        return self.files[path]
+
+    def commit(self, files, message):
+        if self.vault.conflicts:
+            self.vault.conflicts -= 1
+            self.vault.version += 1
+        if self.version != self.vault.version:
+            raise Conflict
+        self.vault.store.update(files)
+        self.vault.version += 1
+
+
+class FakeTelegram:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, chat, text):
+        self.sent.append(text)
+
+
+def update(text="hello", sender=ME, id=7, chat="private"):
+    return {"update_id": id, "message": {"from": {"id": sender}, "chat": {"type": chat}, "date": 1796635800, "text": text}}
+
+
+def idea(text, topics, now):
+    return Sorted("idea", "Title", ["Tech"])
+
+
+def broken(text, topics, now):
+    raise SortError
+
+
+class BotTests(unittest.TestCase):
+    def setUp(self):
+        self.vault, self.telegram = FakeVault(), FakeTelegram()
+
+    def run_bot(self, u, sort=idea):
+        handle(u, ME, self.vault, self.telegram, sort)
+
+    def test_saves_and_confirms(self):
+        self.run_bot(update())
+        self.assertIn("hello", self.vault.store["Ideas/Title.md"])
+        self.assertIn("Topics/Tech.md", self.vault.store)
+        self.assertEqual(self.telegram.sent, ["Saved to Ideas: Title\nLinked to Tech"])
+
+    def test_ignores_everyone_else(self):
+        for u in (update(sender=2), update(chat="group"), {"update_id": 1}):
+            self.run_bot(u)
+        self.assertEqual((self.vault.store, self.telegram.sent), ({}, []))
+
+    def test_repeated_update_saves_once(self):
+        self.run_bot(update())
+        self.run_bot(update())
+        self.assertEqual(sum(p.startswith("Ideas/") for p in self.vault.store), 1)
+        self.assertEqual(len(self.telegram.sent), 1)
+
+    def test_unsorted_goes_to_inbox(self):
+        self.run_bot(update(), broken)
+        self.assertEqual(sum(p.startswith("Inbox/") for p in self.vault.store), 1)
+
+    def test_crash_keeps_the_message_and_a_retry_finishes(self):
+        with self.assertRaises(ZeroDivisionError):
+            self.run_bot(update(), lambda *a: 1 / 0)
+        self.assertIn("hello", self.vault.store[".brain/messages/7.json"])
+        self.run_bot(update())
+        self.assertIn("Ideas/Title.md", self.vault.store)
+
+    def test_conflicts_are_retried(self):
+        self.vault.conflicts = 3
+        self.run_bot(update())
+        self.assertIn("Ideas/Title.md", self.vault.store)
+
+    def test_second_note_does_not_overwrite(self):
+        self.run_bot(update("one", id=1))
+        self.run_bot(update("two", id=2))
+        self.assertIn("one", self.vault.store["Ideas/Title.md"])
+        self.assertIn("two", self.vault.store["Ideas/Title 2.md"])
+
+    def test_reminders_accumulate(self):
+        at = datetime(2027, 1, 1, 9, tzinfo=TIMEZONE)
+        for i in (1, 2):
+            self.run_bot(update(id=i), lambda *a: Sorted("task", "T", [], at))
+        self.assertEqual([r["id"] for r in json.loads(self.vault.store[REMINDERS])], [1, 2])
+
+    def test_photo_is_not_silently_lost(self):
+        u = update()
+        del u["message"]["text"]
+        self.run_bot(u)
+        self.assertIn("wasn't saved", self.telegram.sent[0])
+
+
+class EndpointTests(unittest.TestCase):
+    ENV = {"TELEGRAM_WEBHOOK_SECRET": "s", "TELEGRAM_USER_ID": "1", "GITHUB_TOKEN": "x",
+           "TELEGRAM_BOT_TOKEN": "x", "GEMINI_API_KEY": "x"}
+
+    def post(self, secret, env=None, error=None):
+        server = HTTPServer(("127.0.0.1", 0), endpoint.handler)
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        with mock.patch.dict(os.environ, self.ENV | (env or {})), \
+             mock.patch.object(endpoint, "handle", side_effect=error) as h, \
+             mock.patch.object(endpoint.traceback, "print_exc"), \
+             mock.patch.object(endpoint.handler, "log_message"):
+            c = http.client.HTTPConnection(*server.server_address)
+            c.request("POST", "/api/telegram", "{}", {"X-Telegram-Bot-Api-Secret-Token": secret} if secret else {})
+            status = c.getresponse().status
+            c.close()
+        server.server_close()
+        return status, h.called
+
+    def test_secret_is_required(self):
+        self.assertEqual(self.post("s"), (200, True))
+        self.assertEqual(self.post("wrong"), (401, False))
+        self.assertEqual(self.post(None), (401, False))
+        self.assertEqual(self.post(None, {"TELEGRAM_WEBHOOK_SECRET": ""}), (401, False))
+
+    def test_failure_makes_telegram_retry(self):
+        self.assertEqual(self.post("s", error=OSError), (500, True))
+
+
+if __name__ == "__main__":
+    unittest.main()
