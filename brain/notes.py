@@ -22,6 +22,17 @@ def clean_name(text):
     return text.strip(" .")
 
 
+def describe_topics(notes):
+    """Given {path: text}, return {topic: description} from what each topic note says about itself."""
+    topics = {}
+    for path, text in sorted(notes.items()):
+        if path.startswith("Topics/") and path.endswith(".md"):
+            text = re.sub(r"\A---\n.*?\n---(\n|\Z)", "", text.replace("\r\n", "\n"), flags=re.DOTALL)
+            text = re.sub(r"^Related:.*$", "", text, flags=re.MULTILINE)
+            topics[path[7:-3]] = " ".join(text.split())[:200]
+    return topics
+
+
 def build(message, note, created, existing_paths):
     """Return {path: content} for the note and any new topics."""
     if note.type == QUICK:

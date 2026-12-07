@@ -9,7 +9,16 @@ from pathlib import Path
 from brain.__main__ import load_env
 from brain.sorter import MODEL, SortError, sort
 
-TOPICS = ["Career", "Cooking", "Finances", "Fitness", "MSc Applications", "Mental Wellbeing", "Tech"]
+TOPICS = {
+    "Acme Robotics": "Everything related to my job and obligations",
+    "Career": "Work, jobs, skills, and where I'm heading.",
+    "Cooking": "Recipes, food, and nutrition.",
+    "Finances": "Saving, spending, and investing.",
+    "Fitness": "Training, sport, and physical health.",
+    "MSc Applications": "Programmes, deadlines, documents, and scholarships.",
+    "Mental Wellbeing": "Mood, habits, stress, and rest.",
+    "Tech": "Programming, tools, AI, and projects.",
+}
 
 load_env()
 model = sys.argv[1] if len(sys.argv) > 1 else MODEL
@@ -31,6 +40,8 @@ for s in samples:
         bad.append(f"type {r.type}, wanted {'/'.join(s['types'])}")
     if r.type != "reminder" and (missing := set(s["topics"]) - set(r.topics)):
         bad.append(f"missing topics {sorted(missing)}")
+    if extra := set(s.get("not_topics", [])) & set(r.topics):
+        bad.append(f"wrong topics {sorted(extra)}")
     if r.type != "reminder" and not r.topics and not {"inbox", "inspiration"} & set(s["types"]):
         bad.append("no topics")
     if r.remind_at != want:

@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime
 
-from brain.notes import build, clean_name
+from brain.notes import NEW_TOPIC, build, clean_name, describe_topics
 from brain.sorter import TIMEZONE, Sorted, parse
 
 NOW = datetime(2026, 12, 7, 10, 30, tzinfo=TIMEZONE)
@@ -35,6 +35,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(kind("2026-12-07T10:33"), "reminder")
         for at in ("", "2026-12-07T10:00", "2026-12-09T10:00"):
             self.assertEqual(kind(at), "task")
+
+    def test_topic_descriptions(self):
+        notes = {
+            "Topics/A.md": "---\ntype: topic\n---\n\nMy job\n\nRelated: [[B]]\n",
+            "Topics/B.md": "Handwritten",
+            "Topics/C.md": NEW_TOPIC,
+            "Ideas/D.md": "no",
+        }
+        self.assertEqual(describe_topics(notes), {"A": "My job", "B": "Handwritten", "C": ""})
 
     def test_unknown_type_is_rejected(self):
         with self.assertRaises(ValueError):

@@ -7,7 +7,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from .notes import QUICK, build
+from .notes import QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError, sort
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,7 +38,7 @@ def main():
         parser.error("GEMINI_API_KEY is missing from .env")
 
     paths = [p.relative_to(args.vault).as_posix() for p in args.vault.rglob("*.md")]
-    topics = sorted(p[7:-3] for p in paths if p.startswith("Topics/"))
+    topics = describe_topics({p: (args.vault / p).read_text() for p in paths if p.startswith("Topics/")})
     now = datetime.now(TIMEZONE)
     try:
         note = sort(args.message, topics, key, now)

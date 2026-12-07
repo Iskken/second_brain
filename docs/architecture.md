@@ -63,7 +63,7 @@ the title (filename), type, links, and reminder time.
 
 1. Check Telegram's secret header and the sender's ID. Ignore anyone else.
 2. Commit the original message to `.brain/messages/<update_id>.json`. If it is already marked done, stop.
-3. Send Gemini the message, current local time, and existing topic names. It returns JSON:
+3. Send Gemini the message, current local time, and existing topics with their descriptions. It returns JSON:
    `type`, `title`, `topics`, `remind_at`.
 4. Code validates the JSON and builds safe file paths. Gemini never chooses a path.
 5. In **one commit**: write the note, any new topics and reminder, and mark the message done.

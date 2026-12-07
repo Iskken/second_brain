@@ -8,7 +8,7 @@ from datetime import datetime
 from .__main__ import load_env
 from .bot import UNSORTED, confirmation, note_files, retry
 from .github import Vault
-from .notes import QUICK, build
+from .notes import QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError, sort
 
 
@@ -32,7 +32,7 @@ def move(s, old, sort, save):
     if s.read(old).strip() != original.strip():
         return None  # edited by hand, so leave it alone
 
-    topics = sorted(p[7:-3] for p in s.paths if p.startswith("Topics/") and p.endswith(".md"))
+    topics = describe_topics(s.read_all())
     try:
         note = sort(record["message"], topics, created)
     except SortError:

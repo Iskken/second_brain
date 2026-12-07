@@ -28,7 +28,9 @@ type - pick exactly one:
 title - 2 to 7 words, specific, in the language of the note. No date and no type prefix.
 
 topics - what the note is about, at most 3. These become hubs in a graph.
-- Include every existing topic that clearly applies, spelled exactly as listed.
+- Include every existing topic that clearly applies, spelled exactly as listed. A description says
+  what the writer uses that topic for and outweighs its name: if one is described as the writer's
+  job, every note about their work, manager or colleagues belongs to it.
 - Add a new one only if no existing topic covers the subject and other notes are likely to
   share it: a broad subject in English ("Travel"). Never a one-off detail.
 - Also add the name of anyone the writer seems to know personally. Not public figures.
@@ -40,7 +42,7 @@ YYYY-MM-DDTHH:MM; use 09:00 if there is a day but no time. Otherwise an empty st
 A weekday means its next occurrence.
 
 Now: {now}
-Existing topics: {topics}"""
+Existing topics and their descriptions: {topics}"""
 
 SCHEMA = {
     "type": "OBJECT",

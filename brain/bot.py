@@ -7,7 +7,7 @@ import urllib.request
 from datetime import datetime
 
 from .github import Conflict
-from .notes import FOLDERS, NEW_TOPIC, QUICK, build
+from .notes import FOLDERS, NEW_TOPIC, QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError
 
 REMINDERS = ".brain/reminders.json"
@@ -176,7 +176,7 @@ def save(update_id, text, created, vault, sort):
     if is_done(snapshot, log):
         return None
 
-    topics = sorted(p[7:-3] for p in snapshot.paths if p.startswith("Topics/") and p.endswith(".md"))
+    topics = describe_topics(snapshot.read_all())
     try:
         note, sorted_ok = sort(text, topics, created), True
     except SortError:

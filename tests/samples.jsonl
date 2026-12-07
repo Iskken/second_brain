@@ -36,3 +36,9 @@
 {"now": "2026-12-07T10:30:00+01:00", "message": "remind me to stretch in half an hour", "types": ["reminder"], "topics": [], "remind_at": "2026-12-07T11:00:00+01:00"}
 {"now": "2026-12-07T10:30:00+01:00", "message": "in 1 hour remind me to submit the scholarship form", "types": ["task"], "topics": [], "remind_at": "2026-12-07T11:30:00+01:00"}
 {"now": "2026-12-07T10:30:00+01:00", "message": "remind me today at 17:00 to call the bank", "types": ["task"], "topics": [], "remind_at": "2026-12-07T17:00:00+01:00"}
+{"now": "2026-12-07T10:30:00+01:00", "message": "for my job, prepare the slides for the team meeting", "types": ["task"], "topics": ["Acme Robotics"], "not_topics": [], "remind_at": null}
+{"now": "2026-12-07T10:30:00+01:00", "message": "ask my manager about vacation days", "types": ["task"], "topics": ["Acme Robotics"], "not_topics": [], "remind_at": null}
+{"now": "2026-12-07T10:30:00+01:00", "message": "finish the report my boss wanted", "types": ["task"], "topics": ["Acme Robotics"], "not_topics": [], "remind_at": null}
+{"now": "2026-12-07T10:30:00+01:00", "message": "colleagues were really kind today", "types": ["thought"], "topics": ["Acme Robotics"], "not_topics": [], "remind_at": null}
+{"now": "2026-12-07T10:30:00+01:00", "message": "look for internships at other companies", "types": ["task", "goal"], "topics": ["Career"], "not_topics": ["Acme Robotics"], "remind_at": null}
+{"now": "2026-12-07T10:30:00+01:00", "message": "learn rust in my free time", "types": ["goal", "idea", "task"], "topics": ["Tech"], "not_topics": ["Acme Robotics"], "remind_at": null}
