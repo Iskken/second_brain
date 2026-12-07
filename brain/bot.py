@@ -13,6 +13,7 @@ from .sorter import TIMEZONE, Sorted, SortError
 REMINDERS = ".brain/reminders.json"
 UNSORTED = "Unsorted"
 ATTEMPTS = 5
+ASK_PROMPT = "What would you like to know?"
 
 
 class Telegram:
@@ -34,6 +35,11 @@ class Telegram:
         if undo is not None:
             extra["reply_markup"] = {"inline_keyboard": [[{"text": "Undo", "callback_data": f"undo:{undo}"}]]}
         self.call("sendMessage", chat_id=chat, text=text, **extra)
+
+    def prompt(self, chat, text):
+        """Send a message that opens the reply box, so the answer arrives as a reply to it."""
+        markup = {"force_reply": True, "input_field_placeholder": "Ask about your notes"}
+        self.call("sendMessage", chat_id=chat, text=text, reply_markup=markup)
 
     def typing(self, chat):
         self.call("sendChatAction", chat_id=chat, action="typing")
@@ -61,6 +67,9 @@ def handle(update, user_id, vault, telegram, sort, ask=None):
     if text == "/start":
         reply(telegram, user_id, "Send me anything, and I'll file it in your vault. Use /ask to ask about your notes.")
         return
+    replied_to = message.get("reply_to_message", {})
+    if replied_to.get("text") == ASK_PROMPT and replied_to.get("from", {}).get("is_bot") and not text.startswith("/"):
+        return answer(text, user_id, vault, telegram, ask)
     if match := re.match(r"/ask(@\w+)?(\s+|$)", text, re.IGNORECASE):
         return answer(text[match.end():], user_id, vault, telegram, ask)
 
@@ -72,7 +81,10 @@ def handle(update, user_id, vault, telegram, sort, ask=None):
 def answer(question, user_id, vault, telegram, ask):
     """Answer from the notes, saving nothing. Never raises: a retry would answer twice."""
     if not question:
-        reply(telegram, user_id, "Add your question, like: /ask what ideas have I had about cooking?")
+        try:
+            telegram.prompt(user_id, ASK_PROMPT)
+        except OSError:
+            pass
         return
     try:
         telegram.typing(user_id)

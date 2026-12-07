@@ -72,7 +72,7 @@ the title (filename), type, links, and reminder time.
 ## Asking questions
 
 `/ask` sends the question and the whole vault to Gemini, which must answer only from the notes and name
-the ones it used. Nothing is saved, and each question stands alone. Past about 300,000 characters,
+the ones it used. `/ask` alone prompts for the question. Nothing is saved, and each question stands alone. Past about 300,000 characters,
 the oldest notes are left out and the reply says so; that is the point to add search.
 
 ## Undo

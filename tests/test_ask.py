@@ -3,7 +3,7 @@ from unittest import mock
 
 from brain import ask as module
 from brain.ask import gather, present
-from brain.bot import handle
+from brain.bot import ASK_PROMPT, handle
 from tests.test_bot import ME, FakeTelegram, FakeVault, idea, update
 
 
@@ -21,8 +21,15 @@ class AskTests(unittest.TestCase):
             self.assertEqual(telegram.buttons, [None])
             self.assertEqual(list(store), ["Ideas/A.md"])
 
-    def test_empty_question_gets_a_hint(self):
-        self.assertIn("Add your question", self.run_bot("/ask", None)[1].sent[0])
+    def test_bare_ask_prompts_and_the_reply_is_the_question(self):
+        self.assertEqual(self.run_bot("/ask", None)[1].sent, [ASK_PROMPT])
+        for is_bot, text, saved in ((True, ASK_PROMPT, False), (True, "Saved to Ideas", True), (False, ASK_PROMPT, True)):
+            vault, telegram = FakeVault(), FakeTelegram()
+            u = update("what?")
+            u["message"]["reply_to_message"] = {"text": text, "from": {"is_bot": is_bot}}
+            handle(u, ME, vault, telegram, idea, lambda q, *a: f"answer to {q}")
+            self.assertEqual(bool(vault.store), saved)
+            self.assertEqual(telegram.sent[0] == "answer to what?", not saved)
 
     def test_similar_word_is_a_normal_note(self):
         self.assertIn("Saved", self.run_bot("/asking around", None)[1].sent[0])
