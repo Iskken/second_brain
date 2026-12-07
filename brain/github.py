@@ -1,6 +1,8 @@
 """Read and write the vault through GitHub's API."""
 import base64
+import io
 import json
+import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -49,6 +51,23 @@ class Snapshot:
     def read(self, path):
         blob = self.vault._call("GET", f"git/blobs/{self.files[path]}")
         return base64.b64decode(blob["content"]).decode()
+
+    def read_all(self):
+        """Return {path: text} for every Markdown file, in a single download."""
+        request = urllib.request.Request(
+            f"https://api.github.com/repos/{self.vault.repo}/tarball/{self.sha}", headers={"User-Agent": "notes-bot"}
+        )
+        # GitHub redirects to another host, which must not be sent the token.
+        request.add_unredirected_header("Authorization", f"Bearer {self.vault.token}")
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = response.read()
+        notes = {}
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            for member in tar:
+                path = member.name.partition("/")[2]  # drop the archive's top folder
+                if member.isfile() and path.endswith(".md"):
+                    notes[path] = tar.extractfile(member).read().decode(errors="replace")
+        return notes
 
     def commit(self, files, message):
         """Write {path: text} as one commit on top of this snapshot. A text of None deletes the file."""

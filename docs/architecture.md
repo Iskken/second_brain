@@ -69,6 +69,11 @@ the title (filename), type, links, and reminder time.
 5. In **one commit**: write the note, any new topics and reminder, and mark the message done.
 6. Reply, e.g. "Saved to Tasks, linked to Health. Reminder: tomorrow 15:00".
 
+## Undo
+
+Every confirmation has an Undo button. It removes the note, its reminder, the stored message, and any
+topic it created that nothing else links to. A note edited in Obsidian is kept. Git history still has the rest.
+
 ## Reminders
 
 - Pending reminders live in `.brain/reminders.json`, so each check reads one file.
@@ -119,4 +124,4 @@ Notes pass through Telegram, Vercel, Gemini, and GitHub; they are not end-to-end
 6. **Reminders**: cron-job.org and the check endpoint
 7. **Monthly cleanup**: once there are enough notes to reorganize
 
-Later: undo/move buttons, folder suggestions, voice messages, asking questions of your notes.
+Later: move buttons, folder suggestions, voice messages, asking questions of your notes.

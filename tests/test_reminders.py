@@ -63,7 +63,7 @@ class ReminderTests(unittest.TestCase):
         self.add(2, DUE)
         real = self.telegram.send
 
-        def flaky(chat, text):
+        def flaky(chat, text, undo=None):
             if "Task 1" in text:
                 raise OSError
             real(chat, text)

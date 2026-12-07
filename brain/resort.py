@@ -13,11 +13,11 @@ from .sorter import TIMEZONE, Sorted, SortError, sort
 
 
 def resort(vault, sort, save, limit=None):
-    """Return a confirmation for each note sorted."""
+    """Return (confirmation, update id) for each note sorted."""
     done = []
     for old in sorted(p for p in vault.load().paths if re.fullmatch(rf"Inbox/{UNSORTED} \d+\.md", p))[:limit]:
         if text := retry(vault, lambda s: move(s, old, sort, save)):
-            done.append(text)
+            done.append((text, int(re.search(r"\d+", old)[0])))
     return done
 
 
@@ -49,7 +49,7 @@ def move(s, old, sort, save):
 if __name__ == "__main__":
     load_env()
     save = "--save" in sys.argv[1:]
-    for line in resort(
+    for line, _ in resort(
         Vault(os.environ.get("VAULT_REPO", "Iskken/Memory_Vault"), os.environ["GITHUB_TOKEN"]),
         lambda text, topics, now: sort(text, topics, os.environ["GEMINI_API_KEY"], now),
         save,

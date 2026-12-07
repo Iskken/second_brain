@@ -13,8 +13,8 @@ def tick(user_id, vault, telegram, sort, now):
     send_due(user_id, vault, telegram, now)
     if now.minute % RESORT_EVERY == 0:
         # One at a time, so a slow Gemini cannot run out the clock.
-        for text in resort(vault, sort, save=True, limit=1):
-            reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}")
+        for text, update_id in resort(vault, sort, save=True, limit=1):
+            reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}", update_id)
 
 
 def send_due(user_id, vault, telegram, now):

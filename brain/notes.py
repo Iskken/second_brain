@@ -11,6 +11,7 @@ FOLDERS = {
 }
 
 
+NEW_TOPIC = "---\ntype: topic\n---\n"
 QUICK = "reminder"  # sent once and never saved as a note
 
 
@@ -45,5 +46,5 @@ def build(message, note, created, existing_paths):
     files = {f"{FOLDERS[note.type]}/{title}.md": text}
     for topic in note.topics:
         if topic.casefold() not in used:
-            files[f"Topics/{topic}.md"] = "---\ntype: topic\n---\n"
+            files[f"Topics/{topic}.md"] = NEW_TOPIC
     return files

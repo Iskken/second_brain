@@ -34,6 +34,9 @@ class FakeSnapshot:
     def read(self, path):
         return self.files[path]
 
+    def read_all(self):
+        return {p: t for p, t in self.files.items() if p.endswith(".md")}
+
     def commit(self, files, message):
         if self.vault.conflicts:
             self.vault.conflicts -= 1
@@ -50,10 +53,14 @@ class FakeSnapshot:
 
 class FakeTelegram:
     def __init__(self):
-        self.sent = []
+        self.sent, self.buttons, self.edits = [], [], []
 
-    def send(self, chat, text):
+    def send(self, chat, text, undo=None):
         self.sent.append(text)
+        self.buttons.append(undo)
+
+    def answer_button(self, query, text):
+        self.edits.append(text)
 
 
 def update(text="hello", sender=ME, id=7, chat="private"):
@@ -144,6 +151,80 @@ class BotTests(unittest.TestCase):
         del u["message"]["text"]
         self.run_bot(u)
         self.assertIn("wasn't saved", self.telegram.sent[0])
+
+
+class UndoTests(unittest.TestCase):
+    def setUp(self):
+        self.vault, self.telegram = FakeVault(), FakeTelegram()
+
+    def send(self, id=7, sort=idea):
+        handle(update("secret", id=id), ME, self.vault, self.telegram, sort)
+
+    def undo(self, id=7, sender=ME, data=None):
+        query = {"id": "q", "from": {"id": sender}, "data": data or f"undo:{id}", "message": {}}
+        handle({"update_id": 99, "callback_query": query}, ME, self.vault, self.telegram, idea)
+        return self.telegram.edits[-1] if self.telegram.edits else None
+
+    def markdown(self):
+        return sorted(p for p in self.vault.store if p.endswith(".md"))
+
+    def test_removes_note_new_topic_and_text(self):
+        self.send()
+        self.assertEqual(self.telegram.buttons, [7])
+        self.assertIn("Note removed", self.undo())
+        self.assertEqual(self.markdown(), [])
+        self.assertNotIn("secret", str(self.vault.store))
+
+    def test_second_tap_and_redelivery_do_nothing(self):
+        self.send()
+        self.undo()
+        self.assertEqual(self.undo(), "Already undone.")
+        self.send()
+        self.assertEqual(self.markdown(), [])
+
+    def test_keeps_topics_still_in_use(self):
+        self.send(1)
+        self.send(2)
+        self.undo(1)
+        self.assertEqual(self.markdown(), ["Ideas/Title 2.md", "Topics/Tech.md"])
+
+    def test_keeps_edited_topics_and_notes(self):
+        self.send()
+        self.vault.store["Topics/Tech.md"] += "mine"
+        self.undo()
+        self.assertEqual(self.markdown(), ["Topics/Tech.md"])
+        self.send(8)
+        self.vault.store["Ideas/Title.md"] += "mine"
+        self.assertIn("kept it", self.undo(8))
+        self.assertIn("Ideas/Title.md", self.vault.store)
+
+    def test_cancels_reminders_with_and_without_a_note(self):
+        at = datetime(2027, 1, 1, 9, tzinfo=TIMEZONE)
+        for id, kind in ((1, "task"), (2, "reminder"), (3, "task")):
+            self.send(id, lambda *a: Sorted(kind, "T", [], at))
+        for id in (1, 2):
+            self.assertIn("Reminder cancelled", self.undo(id))
+        self.assertEqual([r["id"] for r in json.loads(self.vault.store[REMINDERS])], [3])
+
+    def test_works_after_resort(self):
+        self.send(sort=broken)
+        resort(self.vault, idea, save=True)
+        self.undo()
+        self.assertEqual(self.markdown(), [])
+
+    def test_ignores_others_and_bad_data(self):
+        self.send()
+        before = dict(self.vault.store)
+        self.undo(sender=2)
+        self.undo(data="undo:../../x")
+        self.undo(id=12345)
+        self.assertEqual(self.vault.store, before)
+
+    def test_conflict_is_retried(self):
+        self.send()
+        self.vault.conflicts = 2
+        self.undo()
+        self.assertEqual(self.markdown(), [])
 
 
 class BackupModelTests(unittest.TestCase):

@@ -1,10 +1,12 @@
 """Handle one Telegram update."""
+import hashlib
 import json
+import re
 import urllib.request
 from datetime import datetime
 
 from .github import Conflict
-from .notes import FOLDERS, QUICK, build
+from .notes import FOLDERS, NEW_TOPIC, QUICK, build
 from .sorter import TIMEZONE, Sorted, SortError
 
 REMINDERS = ".brain/reminders.json"
@@ -25,12 +27,25 @@ class Telegram:
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.load(response)["result"]
 
-    def send(self, chat, text):
-        self.call("sendMessage", chat_id=chat, text=text)
+    def send(self, chat, text, undo=None):
+        """Send a message, with an Undo button if given the update to undo."""
+        extra = {}
+        if undo is not None:
+            extra["reply_markup"] = {"inline_keyboard": [[{"text": "Undo", "callback_data": f"undo:{undo}"}]]}
+        self.call("sendMessage", chat_id=chat, text=text, **extra)
+
+    def answer_button(self, query, text):
+        """Stop the button's spinner and replace its message."""
+        self.call("answerCallbackQuery", callback_query_id=query["id"])
+        message = query["message"]
+        self.call("editMessageText", chat_id=message["chat"]["id"], message_id=message["message_id"], text=text)
 
 
 def handle(update, user_id, vault, telegram, sort):
     """Save the update's message as a note. Raising makes Telegram retry."""
+    if "callback_query" in update:
+        return press(update["callback_query"], user_id, vault, telegram)
+
     message = update.get("message") or {}
     if message.get("from", {}).get("id") != user_id or message["chat"]["type"] != "private":
         return
@@ -45,7 +60,73 @@ def handle(update, user_id, vault, telegram, sort):
 
     result = save(update["update_id"], text, datetime.fromtimestamp(message["date"], TIMEZONE), vault, sort)
     if result:
-        reply(telegram, user_id, result)
+        reply(telegram, user_id, result, update["update_id"])
+
+
+def press(query, user_id, vault, telegram):
+    """Handle a tap on an Undo button."""
+    match = re.fullmatch(r"undo:(\d+)", query.get("data", ""))
+    if query["from"]["id"] != user_id or not match or "message" not in query:
+        return
+    result = undo(int(match[1]), vault)
+    try:
+        telegram.answer_button(query, result)
+    except OSError:
+        pass
+
+
+def undo(update_id, vault):
+    """Remove everything a message created, and return what to tell the user."""
+    log = f".brain/messages/{update_id}.json"
+
+    def remove(s):
+        record = json.loads(s.read(log)) if log in s.files else {"undone": True}
+        if "undone" in record:
+            return "Already undone."
+        files, results = {}, []
+
+        reminders = json.loads(s.read(REMINDERS)) if REMINDERS in s.files else []
+        left = [r for r in reminders if r["id"] != update_id]
+        if left != reminders:
+            files[REMINDERS] = dump(left)
+            results.append("Reminder cancelled.")
+
+        path = record.get("note")
+        if path and path not in s.files:
+            results.append("The note was moved or already deleted, so I left it alone.")
+        elif path and fingerprint(s.read(path)) != record.get("hash"):
+            results.append(f"You've edited the note, so I kept it. You can delete it in Obsidian: {path}")
+        else:
+            if path:
+                files[path] = None
+                results.append(f"Note removed: {path}")
+                for topic in unused_topics(s, record.get("topics", []), path):
+                    files[topic] = None
+            # The text goes too, but the entry stays so that Telegram can't deliver it again.
+            files[log] = dump({"created": record["created"], "note": None, "undone": True})
+
+        if files:
+            s.commit(files, "Undo")
+        return "\n".join(results) or "That reminder was already sent."
+
+    return retry(vault, remove)
+
+
+def unused_topics(snapshot, topics, removed):
+    """Of the topics a removed note created, those untouched and linked from nowhere else."""
+    topics = [t for t in topics if t in snapshot.files]
+    if not topics:
+        return []
+    notes = snapshot.read_all()
+    others = "\n".join(text for path, text in notes.items() if path != removed).casefold()
+    return [
+        t for t in topics
+        if notes.get(t) == NEW_TOPIC and not re.search(rf"\[\[(topics/)?{re.escape(t[7:-3].casefold())}\s*[\]|#]", others)
+    ]
+
+
+def fingerprint(text):
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def save(update_id, text, created, vault, sort):
@@ -87,7 +168,12 @@ def note_files(snapshot, log, record, note):
         at = note.remind_at.isoformat()
         reminders.append({"id": update_id, "title": note.title, "text": record["message"], "remind_at": at})
         files[REMINDERS] = dump(reminders)
-    files[log] = dump({**record, "note": path})
+    files[log] = dump({
+        **record,
+        "note": path,
+        "hash": path and fingerprint(files[path]),  # so Undo can tell if it was edited
+        "topics": [p for p in files if p.startswith("Topics/")],
+    })
     return files
 
 
@@ -122,9 +208,9 @@ def confirmation(note, sorted_ok):
     return text
 
 
-def reply(telegram, chat, text):
+def reply(telegram, chat, text, undo=None):
     try:
-        telegram.send(chat, text)
+        telegram.send(chat, text, undo)
     except OSError:
         pass  # The note is safe; a retry would not help.
 
