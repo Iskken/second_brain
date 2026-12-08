@@ -80,6 +80,11 @@ the oldest notes are left out and the reply says so; that is the point to add se
 Every confirmation has an Undo button. It removes the note, its reminder, the stored message, and any
 topic it created that nothing else links to. A note edited in Obsidian is kept. Git history still has the rest.
 
+## Priority
+
+A `priority` property of `high`, `medium` or `low`; no property means none. Set by the buttons under a
+confirmation, by `!high` (or `!medium`, `!low`) in the message, or in Obsidian. The bot never guesses it.
+
 ## Choosing links
 
 Hashtags replace the guessed links: `fix the login bug #tech #digital` links only to those two.

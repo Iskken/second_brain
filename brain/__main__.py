@@ -7,7 +7,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from . import links
+from . import links, priority
 from .bot import show
 from .notes import QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError, sort
@@ -50,6 +50,7 @@ def main():
         note = Sorted("inbox", now.strftime("Unsorted %Y-%m-%d %H.%M.%S"))
 
     links.apply(note, tags, notes)
+    note.priority = priority.read(args.message)
     for line in note.unclear:
         print(f"Not linked: {line}")
     if note.type == QUICK:

@@ -64,6 +64,7 @@ class Sorted:
     title: str
     topics: list[str] = field(default_factory=list)
     remind_at: list[datetime] = field(default_factory=list)
+    priority: str = "none"
     unclear: list[str] = field(default_factory=list)  # hashtags that fit several notes
 
 

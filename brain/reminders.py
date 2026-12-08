@@ -13,8 +13,9 @@ def tick(user_id, vault, telegram, sort, now):
     send_due(user_id, vault, telegram, now)
     # One note at a time, to finish within cron-job.org's 30 seconds.
     if path := choose(stuck(vault.load()), now):
-        if text := move(vault, path, sort):
-            reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}", update_id(path))
+        if result := move(vault, path, sort):
+            text, level = result
+            reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}", update_id(path), level)
 
 
 def send_due(user_id, vault, telegram, now):

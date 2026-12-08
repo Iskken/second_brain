@@ -1,6 +1,7 @@
 """Links the user asks for with hashtags."""
 import re
 
+from . import priority
 from .notes import QUICK, clean_name
 
 # Must start with a letter, so "#1" stays as text, and follow a space, so web addresses do too.
@@ -8,9 +9,10 @@ TAG = r"(?<!\S)#([^\W\d_][\w-]*)"
 
 
 def split(text):
-    """Separate a message from its hashtags. Those at the end are removed; others lose their "#"."""
-    tags = re.findall(TAG, text)
-    body = re.sub(rf"(\s*{TAG})+\s*$", "", text)
+    """Separate a message from its priority and hashtags. Hashtags at the end are removed; others lose their "#"."""
+    plain = priority.strip(text)
+    tags = re.findall(TAG, plain)
+    body = re.sub(rf"(\s*{TAG})+\s*$", "", plain)
     body = re.sub(TAG, r"\1", body).strip()
     return (body, list(dict.fromkeys(tags))) if body else (text, [])
 

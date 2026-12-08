@@ -6,7 +6,7 @@ import sys
 from datetime import datetime, timedelta
 
 from .__main__ import load_env
-from .bot import UNSORTED, classify, confirmation, fingerprint, note_files, retry
+from .bot import UNSORTED, classify, confirmation, fingerprint, note_files, retry, shown_priority
 from .github import Vault
 from .sorter import SortError, sort
 
@@ -36,7 +36,7 @@ def choose(notes, now):
 
 
 def move(vault, old, sort, save=True):
-    """Sort one note. Return its confirmation, or None if it still cannot be sorted."""
+    """Sort one note. Return (confirmation, priority), or None if it still cannot be sorted."""
     def attempt(s):
         if old not in stuck(s):
             return None
@@ -49,7 +49,7 @@ def move(vault, old, sort, save=True):
         # A reminder that is already overdue is kept: the next check sends it, marked as late.
         if save:
             s.commit({**note_files(s, log_path(old), record, note), old: None}, "Sort note from Inbox")
-        return confirmation(note, True)
+        return confirmation(note, True), shown_priority(note)
 
     return retry(vault, attempt)
 
@@ -68,6 +68,6 @@ if __name__ == "__main__":
     vault = Vault(os.environ.get("VAULT_REPO", "Iskken/Memory_Vault"), os.environ["GITHUB_TOKEN"])
     for path in stuck(vault.load()):
         result = move(vault, path, lambda text, topics, now: sort(text, topics, os.environ["GEMINI_API_KEY"], now), save)
-        print(result or f"Still can't sort: {path}")
+        print(result[0] if result else f"Still can't sort: {path}")
     if not save:
         print("Preview only. Add --save to move the notes.")

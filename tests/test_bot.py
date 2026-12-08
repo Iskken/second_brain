@@ -55,9 +55,18 @@ class FakeTelegram:
     def __init__(self):
         self.sent, self.buttons, self.edits = [], [], []
 
-    def send(self, chat, text, undo=None):
+        self.levels, self.marked, self.alerts = [], [], []
+
+    def send(self, chat, text, update_id=None, level=None):
         self.sent.append(text)
-        self.buttons.append(undo)
+        self.buttons.append(update_id)
+        self.levels.append(level)
+
+    def mark_priority(self, query, level, update_id):
+        self.marked.append((update_id, level))
+
+    def alert(self, query, text):
+        self.alerts.append(text)
 
     def prompt(self, chat, text):
         self.sent.append(text)
