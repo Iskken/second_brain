@@ -10,7 +10,7 @@ from unittest import mock
 import api.telegram as endpoint
 from brain.bot import REMINDERS, handle
 from brain.github import Conflict
-from brain.resort import resort
+from brain.resort import move, stuck
 from brain.sorter import BACKUP_MODEL, TIMEZONE, Sorted, SortError
 from brain.sorter import sort as real_sort
 
@@ -81,6 +81,11 @@ def broken(text, topics, now):
     raise SortError
 
 
+def resort(vault, save=True):
+    for path in stuck(vault.load()):
+        move(vault, path, idea, save)
+
+
 class BotTests(unittest.TestCase):
     def setUp(self):
         self.vault, self.telegram = FakeVault(), FakeTelegram()
@@ -130,16 +135,16 @@ class BotTests(unittest.TestCase):
     def test_reminders_accumulate(self):
         at = datetime(2027, 1, 1, 9, tzinfo=TIMEZONE)
         for i in (1, 2):
-            self.run_bot(update(id=i), lambda *a: Sorted("task", "T", [], at))
+            self.run_bot(update(id=i), lambda *a: Sorted("task", "T", [], [at]))
         self.assertEqual([r["id"] for r in json.loads(self.vault.store[REMINDERS])], [1, 2])
 
     def test_resort_moves_failed_notes_only(self):
         self.run_bot(update("a", id=1), broken)
         self.run_bot(update("b", id=2))
         with mock.patch("builtins.print"):
-            resort(self.vault, idea, save=False)
+            resort(self.vault, save=False)
             self.assertEqual(sum(p.startswith("Inbox/") for p in self.vault.store), 1)
-            resort(self.vault, idea, save=True)
+            resort(self.vault)
         self.assertEqual(sum(p.startswith("Inbox/") for p in self.vault.store), 0)
         self.assertIn("\na\n", self.vault.store["Ideas/Title 2.md"])
         self.assertIn("Ideas/Title 2.md", self.vault.store[".brain/messages/1.json"])
@@ -149,7 +154,7 @@ class BotTests(unittest.TestCase):
         path = next(p for p in self.vault.store if p.startswith("Inbox/"))
         self.vault.store[path] += "my edit"
         with mock.patch("builtins.print"):
-            resort(self.vault, idea, save=True)
+            resort(self.vault)
         self.assertIn(path, self.vault.store)
 
     def test_photo_is_not_silently_lost(self):
@@ -207,14 +212,14 @@ class UndoTests(unittest.TestCase):
     def test_cancels_reminders_with_and_without_a_note(self):
         at = datetime(2027, 1, 1, 9, tzinfo=TIMEZONE)
         for id, kind in ((1, "task"), (2, "reminder"), (3, "task")):
-            self.send(id, lambda *a: Sorted(kind, "T", [], at))
+            self.send(id, lambda *a: Sorted(kind, "T", [], [at]))
         for id in (1, 2):
             self.assertIn("Reminder cancelled", self.undo(id))
         self.assertEqual([r["id"] for r in json.loads(self.vault.store[REMINDERS])], [3])
 
     def test_works_after_resort(self):
         self.send(sort=broken)
-        resort(self.vault, idea, save=True)
+        resort(self.vault)
         self.undo()
         self.assertEqual(self.markdown(), [])
 
@@ -235,10 +240,10 @@ class UndoTests(unittest.TestCase):
 
 class BackupModelTests(unittest.TestCase):
     def test_backup_is_used_when_main_model_fails(self):
-        def ask(message, topics, key, now, model):
+        def ask(message, topics, key, now, model, **limits):
             if model != BACKUP_MODEL:
                 raise SortError("503")
-            return '{"type": "idea", "title": "T", "topics": [], "remind_at": ""}'
+            return '{"type": "idea", "title": "T", "topics": [], "remind_at": []}'
 
         with mock.patch("brain.sorter._ask", ask), mock.patch("builtins.print"):
             self.assertEqual(real_sort("x", [], "k").title, "T")

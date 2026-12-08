@@ -3,55 +3,71 @@ import json
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .__main__ import load_env
 from .bot import UNSORTED, classify, confirmation, fingerprint, note_files, retry
 from .github import Vault
-from .notes import QUICK
-from .sorter import TIMEZONE, SortError, sort
+from .sorter import SortError, sort
+
+FRESH = timedelta(minutes=15)  # how long a note is retried every minute, as it may hold an urgent reminder
+SLOW = 15  # minutes between retries after that
 
 
-def resort(vault, sort, save, limit=None):
-    """Return (confirmation, update id) for each note sorted."""
-    done = []
-    for old in sorted(p for p in vault.load().paths if re.fullmatch(rf"Inbox/{UNSORTED} \d+\.md", p))[:limit]:
-        if text := retry(vault, lambda s: move(s, old, sort, save)):
-            done.append((text, int(re.search(r"\d+", old)[0])))
-    return done
+def stuck(snapshot):
+    """Return {path: created} for unsorted notes, except any edited by hand."""
+    found = {}
+    for path in sorted(snapshot.paths):
+        if re.fullmatch(rf"Inbox/{UNSORTED} \d+\.md", path) and log_path(path) in snapshot.files:
+            record = json.loads(snapshot.read(log_path(path)))
+            if record.get("note") == path and fingerprint(snapshot.read(path)) == record.get("hash"):
+                found[path] = datetime.fromisoformat(record["created"])
+    return found
 
 
-def move(s, old, sort, save):
-    title = old.removeprefix("Inbox/").removesuffix(".md")
-    log = f".brain/messages/{title.removeprefix(UNSORTED + ' ')}.json"
-    if old not in s.files or log not in s.files:
-        return None
-    record = json.loads(s.read(log))
-    created = datetime.fromisoformat(record["created"])
-    if fingerprint(s.read(old)) != record.get("hash"):
-        return None  # edited by hand, so leave it alone
+def choose(notes, now):
+    """Pick the one note to retry this minute, if any."""
+    if fresh := [p for p in notes if now - notes[p] < FRESH]:
+        return fresh[now.minute % len(fresh)]
+    if notes and now.minute % SLOW == 0:
+        # Take turns, so one note that never sorts cannot block the rest.
+        return list(notes)[(now.hour * 60 + now.minute) // SLOW % len(notes)]
+    return None
 
-    try:
-        note = classify(record["message"], s.read_all(), created, sort)
-    except SortError:
-        return None
-    if note.remind_at and note.remind_at <= datetime.now(TIMEZONE):
-        note.remind_at = None
-        if note.type == QUICK:
-            note.type = "task"  # too late to send, so keep it as a note
-    if save:
-        s.commit({**note_files(s, log, record, note), old: None}, "Sort note from Inbox")
-    return confirmation(note, True)
+
+def move(vault, old, sort, save=True):
+    """Sort one note. Return its confirmation, or None if it still cannot be sorted."""
+    def attempt(s):
+        if old not in stuck(s):
+            return None
+        record = json.loads(s.read(log_path(old)))
+        created = datetime.fromisoformat(record["created"])
+        try:
+            note = classify(record["message"], s.read_all(), created, sort)
+        except SortError:
+            return None
+        # A reminder that is already overdue is kept: the next check sends it, marked as late.
+        if save:
+            s.commit({**note_files(s, log_path(old), record, note), old: None}, "Sort note from Inbox")
+        return confirmation(note, True)
+
+    return retry(vault, attempt)
+
+
+def log_path(path):
+    return f".brain/messages/{update_id(path)}.json"
+
+
+def update_id(path):
+    return int(re.search(r"\d+", path)[0])
 
 
 if __name__ == "__main__":
     load_env()
     save = "--save" in sys.argv[1:]
-    for line, _ in resort(
-        Vault(os.environ.get("VAULT_REPO", "Iskken/Memory_Vault"), os.environ["GITHUB_TOKEN"]),
-        lambda text, topics, now: sort(text, topics, os.environ["GEMINI_API_KEY"], now),
-        save,
-    ):
-        print(line)
+    vault = Vault(os.environ.get("VAULT_REPO", "Iskken/Memory_Vault"), os.environ["GITHUB_TOKEN"])
+    for path in stuck(vault.load()):
+        result = move(vault, path, lambda text, topics, now: sort(text, topics, os.environ["GEMINI_API_KEY"], now), save)
+        print(result or f"Still can't sort: {path}")
     if not save:
         print("Preview only. Add --save to move the notes.")

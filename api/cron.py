@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from brain.auth import matches
 from brain.bot import Telegram
+from brain.gemini import BACKUP_MODEL, MODEL
 from brain.github import Vault
 from brain.reminders import tick
 from brain.sorter import TIMEZONE, sort
@@ -20,12 +21,18 @@ class handler(BaseHTTPRequestHandler):
         if not matches("CRON_SECRET", (self.headers.get("Authorization") or "").removeprefix("Bearer ")):
             return self.finish_with(401)
         try:
+            now = datetime.now(TIMEZONE)
+            # cron-job.org allows 30 seconds and may disable a job that keeps overrunning,
+            # so try one model for a short time, alternating each minute.
+            model = (MODEL, BACKUP_MODEL)[now.minute % 2]
             tick(
                 int(os.environ["TELEGRAM_USER_ID"]),
                 Vault(os.environ.get("VAULT_REPO", "Iskken/Memory_Vault"), os.environ["GITHUB_TOKEN"]),
                 Telegram(os.environ["TELEGRAM_BOT_TOKEN"]),
-                lambda text, topics, now: sort(text, topics, os.environ["GEMINI_API_KEY"], now),
-                datetime.now(TIMEZONE),
+                lambda text, topics, created: sort(
+                    text, topics, os.environ["GEMINI_API_KEY"], created, [model], attempts=1, timeout=15
+                ),
+                now,
             )
         except Exception:
             traceback.print_exc()

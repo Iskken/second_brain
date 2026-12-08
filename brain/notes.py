@@ -47,7 +47,8 @@ def build(message, note, created, existing_paths):
 
     meta = [f"type: {note.type}", f"created: {created.isoformat(timespec='seconds')}"]
     if note.remind_at:
-        meta.append(f"remind_at: {note.remind_at.isoformat(timespec='seconds')}")
+        times = [t.isoformat(timespec="seconds") for t in note.remind_at]
+        meta.append("remind_at:" + (f" {times[0]}" if len(times) == 1 else "".join(f"\n  - {t}" for t in times)))
     meta.append("source: telegram")
 
     text = "---\n" + "\n".join(meta) + "\n---\n\n" + message.strip() + "\n"

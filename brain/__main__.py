@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import links
+from .bot import show
 from .notes import QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError, sort
 
@@ -52,7 +53,7 @@ def main():
     for line in note.unclear:
         print(f"Not linked: {line}")
     if note.type == QUICK:
-        print(f"Quick reminder, no note: {note.title} at {note.remind_at}. Only the bot can send it.")
+        print(f"Quick reminder, no note: {note.title} at {show(note.remind_at)}. Only the bot can send it.")
         return
     for path, text in build(body, note, now, paths).items():
         print(f"── {path}\n{text}")

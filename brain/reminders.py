@@ -1,20 +1,20 @@
-"""Work done every minute: send due reminders, and now and then retry unsorted notes."""
+"""Work done every minute: send due reminders and retry unsorted notes."""
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .bot import REMINDERS, dump, reply, retry
-from .resort import resort
+from .resort import choose, move, stuck, update_id
 
-RESORT_EVERY = 15  # minutes, to spare Gemini's free quota during an outage
+LATE = timedelta(minutes=3)
 MAX_TEXT = 3500  # Telegram allows 4096
 
 
 def tick(user_id, vault, telegram, sort, now):
     send_due(user_id, vault, telegram, now)
-    if now.minute % RESORT_EVERY == 0:
-        # One at a time, so a slow Gemini cannot run out the clock.
-        for text, update_id in resort(vault, sort, save=True, limit=1):
-            reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}", update_id)
+    # One note at a time, to finish within cron-job.org's 30 seconds.
+    if path := choose(stuck(vault.load()), now):
+        if text := move(vault, path, sort):
+            reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}", update_id(path))
 
 
 def send_due(user_id, vault, telegram, now):
@@ -24,7 +24,7 @@ def send_due(user_id, vault, telegram, now):
         if datetime.fromisoformat(r["remind_at"]) > now:
             continue
         try:
-            telegram.send(user_id, message(r))
+            telegram.send(user_id, message(r, now))
             sent.append(r)
         except OSError as e:
             failed = e  # stays in the list, so the next check tries again
@@ -44,5 +44,7 @@ def load(snapshot):
     return json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
 
 
-def message(reminder):
-    return f"⏰ {reminder.get('title', 'Reminder')}\n\n{reminder['text'][:MAX_TEXT]}"
+def message(reminder, now):
+    due = datetime.fromisoformat(reminder["remind_at"])
+    late = f"\nLate, sorry: this was due {due:%a %d %b, %H:%M}." if now - due > LATE else ""
+    return f"⏰ {reminder.get('title', 'Reminder')}{late}\n\n{reminder['text'][:MAX_TEXT]}"

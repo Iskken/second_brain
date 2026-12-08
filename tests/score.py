@@ -34,7 +34,8 @@ for s in samples:
         print(f"ERROR {s['message'][:60]!r}: {e}")
         continue
     took.append(time.time() - start)
-    want = datetime.fromisoformat(s["remind_at"]) if s["remind_at"] else None
+    want = s["remind_at"] or []
+    want = [datetime.fromisoformat(t) for t in ([want] if isinstance(want, str) else want)]
     bad = []
     if r.type not in s["types"]:
         bad.append(f"type {r.type}, wanted {'/'.join(s['types'])}")

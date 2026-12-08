@@ -13,6 +13,7 @@ from .sorter import TIMEZONE, Sorted, SortError
 
 REMINDERS = ".brain/reminders.json"
 UNSORTED = "Unsorted"
+UNSORTED_REPLY = "Saved to Inbox. I couldn't sort this yet, so no reminder is set. I'll keep trying."
 ATTEMPTS = 5
 ASK_PROMPT = "What would you like to know?"
 
@@ -127,7 +128,7 @@ def undo(update_id, vault):
         left = [r for r in reminders if r["id"] != update_id]
         if left != reminders:
             files[REMINDERS] = dump(left)
-            results.append("Reminder cancelled.")
+            results.append("Reminder cancelled." if len(reminders) - len(left) == 1 else "Reminders cancelled.")
 
         path = record.get("note")
         if path and path not in s.files:
@@ -210,8 +211,8 @@ def note_files(snapshot, log, record, note):
     if note.remind_at:
         reminders = json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
         update_id = int(log.rsplit("/", 1)[-1].removesuffix(".json"))
-        at = note.remind_at.isoformat()
-        reminders.append({"id": update_id, "title": note.title, "text": body, "remind_at": at})
+        for at in note.remind_at:
+            reminders.append({"id": update_id, "title": note.title, "text": body, "remind_at": at.isoformat()})
         files[REMINDERS] = dump(reminders)
     files[log] = dump({
         **record,
@@ -242,15 +243,19 @@ def retry(vault, action):
 
 def confirmation(note, sorted_ok):
     if note.type == QUICK:
-        return f"I'll remind you: {note.title}\n{note.remind_at:%a %d %b %Y, %H:%M} (no note saved)"
-    text = f"Saved to {FOLDERS[note.type]}: {note.title}" if sorted_ok else "Saved to Inbox. I couldn't sort this one."
+        return f"I'll remind you: {note.title}\n{show(note.remind_at)} (no note saved)"
+    text = f"Saved to {FOLDERS[note.type]}: {note.title}" if sorted_ok else UNSORTED_REPLY
     if note.topics:
         text += f"\nLinked to {', '.join(note.topics)}"
     if note.unclear:
         text += f"\nNot linked, because {'; '.join(note.unclear)}"
     if note.remind_at:
-        text += f"\nReminder: {note.remind_at:%a %d %b %Y, %H:%M}"
+        text += f"\nReminder{'s' if len(note.remind_at) > 1 else ''}: {show(note.remind_at)}"
     return text
+
+
+def show(times):
+    return "; ".join(f"{t:%a %d %b %Y, %H:%M}" for t in times)
 
 
 def reply(telegram, chat, text, undo=None):

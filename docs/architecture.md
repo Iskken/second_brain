@@ -92,7 +92,9 @@ If it fits nothing, it becomes a new topic; if it fits several, it is left off a
 - The check endpoint requires a secret, sends everything due, then removes it from the list.
 - Quick reminders due within 24 hours ("drink water in 3 minutes") are sent without saving a note.
   If in doubt, it is a task and gets one.
-- Every 15 minutes, the same check retries one unsorted `Inbox` note.
+- A message can set several reminders, but not repeating ones.
+- The same check retries an unsorted `Inbox` note: every minute for 15 minutes, then every 15.
+  If its reminder is overdue by then, it is sent marked as late.
 - Times are read as `Europe/Budapest`, which handles summer and winter time.
 - First-version limit: editing `remind_at` in Obsidian does not reschedule the reminder.
 

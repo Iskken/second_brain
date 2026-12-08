@@ -4,9 +4,8 @@ from unittest import mock
 
 from brain.bot import handle
 from brain.links import aliases, resolve, split
-from brain.resort import resort
 from brain.sorter import TIMEZONE, Sorted
-from tests.test_bot import ME, FakeTelegram, FakeVault, broken, idea, update
+from tests.test_bot import ME, FakeTelegram, FakeVault, broken, idea, resort, update
 
 NOTES = {
     "Topics/Acme Energy AI.md": "---\naliases:\n  - job\n  - work stuff\n---\n",
@@ -79,12 +78,12 @@ class BotLinkTests(unittest.TestCase):
     def test_links_survive_failed_sorting(self):
         self.send("hello #career", broken)
         self.assertIn("[[Career]]", self.vault.store["Inbox/Unsorted 7.md"])
-        resort(self.vault, idea, save=True)
+        resort(self.vault)
         self.assertIn("\nhello\n\nRelated: [[Career]]\n", self.vault.store["Ideas/Title.md"])
 
     def test_tagged_quick_reminder_keeps_a_note(self):
         at = datetime(2027, 1, 1, 9, tzinfo=TIMEZONE)
-        self.send("stretch #career", lambda *a: Sorted("reminder", "Stretch", [], at))
+        self.send("stretch #career", lambda *a: Sorted("reminder", "Stretch", [], [at]))
         self.assertIn("Tasks/Stretch.md", self.vault.store)
 
     def test_sorter_does_not_see_tags(self):

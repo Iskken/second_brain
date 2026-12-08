@@ -13,7 +13,7 @@ class GeminiError(Exception):
     """Gemini gave no usable answer."""
 
 
-def generate(system, text, schema, api_key, model, attempts=2):
+def generate(system, text, schema, api_key, model, attempts=2, timeout=20):
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": text}]}],
@@ -33,7 +33,7 @@ def generate(system, text, schema, api_key, model, attempts=2):
         if attempt:
             time.sleep(2)
         try:
-            with urllib.request.urlopen(request, timeout=20) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 answer = json.load(response)
             parts = answer["candidates"][0]["content"]["parts"]
             return "".join(p.get("text", "") for p in parts if not p.get("thought"))

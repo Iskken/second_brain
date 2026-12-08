@@ -8,9 +8,9 @@ from http.server import HTTPServer
 from unittest import mock
 
 import api.cron as endpoint
-from brain.bot import REMINDERS, handle
+from brain.bot import REMINDERS, handle, undo
 from brain.reminders import tick
-from brain.sorter import TIMEZONE, Sorted
+from brain.sorter import TIMEZONE, Sorted, SortError
 from tests.test_bot import ME, FakeTelegram, FakeVault, broken, idea, update
 
 DUE = datetime(2027, 1, 1, 9, 1, tzinfo=TIMEZONE)
@@ -21,7 +21,7 @@ class ReminderTests(unittest.TestCase):
         self.vault, self.telegram = FakeVault(), FakeTelegram()
 
     def add(self, id, at):
-        handle(update(f"text {id}", id=id), ME, self.vault, FakeTelegram(), lambda *a: Sorted("task", f"Task {id}", [], at))
+        handle(update(f"text {id}", id=id), ME, self.vault, FakeTelegram(), lambda *a: Sorted("task", f"Task {id}", [], [at]))
 
     def tick(self, now=DUE, sort=broken):
         tick(ME, self.vault, self.telegram, sort, now)
@@ -40,18 +40,27 @@ class ReminderTests(unittest.TestCase):
     def test_quick_reminder_is_sent_without_leaving_a_note(self):
         u, bot = update("drink"), FakeTelegram()
         for _ in range(2):  # Telegram may deliver twice
-            handle(u, ME, self.vault, bot, lambda *a: Sorted("reminder", "Drink", [], DUE))
+            handle(u, ME, self.vault, bot, lambda *a: Sorted("reminder", "Drink", [], [DUE]))
         self.assertEqual(len(bot.sent), 1)
         self.assertIn("no note saved", bot.sent[0])
         self.tick()
         self.assertEqual(self.telegram.sent, ["⏰ Drink\n\ndrink"])
         self.assertFalse([p for p in self.vault.store if p.endswith(".md")])
 
-    def test_late_quick_reminder_from_inbox_is_kept_as_a_task(self):
+    def test_overdue_reminder_from_inbox_is_sent_late_not_dropped(self):
         handle(update("drink"), ME, self.vault, FakeTelegram(), broken)
-        past = datetime(2020, 1, 1, tzinfo=TIMEZONE)
-        self.tick(DUE.replace(minute=15), lambda *a: Sorted("reminder", "Drink", [], past))
-        self.assertIn("Tasks/Drink.md", self.vault.store)
+        self.tick(DUE.replace(minute=15), lambda *a: Sorted("reminder", "Drink", [], [DUE]))
+        self.tick(DUE.replace(minute=16))
+        self.assertIn("Late, sorry: this was due Fri 01 Jan, 09:01", self.telegram.sent[-1])
+        self.assertEqual(self.pending(), [])
+
+    def test_several_times_are_each_sent_and_undone_together(self):
+        times = [DUE, DUE + timedelta(days=1), DUE + timedelta(days=2)]
+        handle(update("x"), ME, self.vault, FakeTelegram(), lambda *a: Sorted("task", "T", [], times))
+        self.tick()
+        self.assertEqual((len(self.telegram.sent), self.pending()), (1, [7, 7]))
+        self.assertIn("Reminders cancelled", undo(7, self.vault))
+        self.assertEqual(self.pending(), [])
 
     def test_missed_checks_catch_up(self):
         self.add(1, DUE)
@@ -84,13 +93,28 @@ class ReminderTests(unittest.TestCase):
         self.tick()
         self.assertEqual(self.vault.version, before)
 
-    def test_unsorted_notes_are_retried_every_15_minutes(self):
+    def test_new_unsorted_note_is_retried_every_minute_then_less(self):
         handle(update("a"), ME, self.vault, FakeTelegram(), broken)
-        self.tick(sort=idea)
-        self.assertEqual(self.telegram.sent, [])
-        self.tick(DUE.replace(minute=15), idea)
+        sent = datetime.fromtimestamp(update()["message"]["date"], TIMEZONE)
+        tried = []
+
+        def fail(*a):
+            tried.append(1)
+            raise SortError
+
+        for minute in range(1, 61):
+            self.tick(sent + timedelta(minutes=minute), fail)
+        self.assertEqual(len(tried), 14 + 4)
+        self.tick(sent.replace(minute=0) + timedelta(hours=2), idea)
         self.assertIn("Saved to Ideas: Title", self.telegram.sent[0])
-        self.assertIn("Ideas/Title.md", self.vault.store)
+
+    def test_edited_note_does_not_block_others(self):
+        for id in (1, 2):
+            handle(update(f"n{id}", id=id), ME, self.vault, FakeTelegram(), broken)
+        self.vault.store["Inbox/Unsorted 1.md"] += "edit"
+        self.tick(DUE.replace(minute=15), idea)
+        self.assertIn("Inbox/Unsorted 1.md", self.vault.store)
+        self.assertNotIn("Inbox/Unsorted 2.md", self.vault.store)
 
 
 class CronEndpointTests(unittest.TestCase):
