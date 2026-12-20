@@ -1,7 +1,7 @@
 """Turn a sorted message into vault files. No network or disk access."""
 import re
 
-from . import priority
+from . import priority, properties
 
 FOLDERS = {
     "inbox": "Inbox",
@@ -57,7 +57,8 @@ def build(message, note, created, existing_paths):
     if note.topics:
         text += "\nRelated: " + ", ".join(f"[[{t}]]" for t in note.topics) + "\n"
 
-    files = {f"{FOLDERS[note.type]}/{title}.md": priority.write(text, note.priority)}
+    text = properties.set_finished(priority.write(text, note.priority), note.done)
+    files = {f"{FOLDERS[note.type]}/{title}.md": text}
     for topic in note.topics:
         if topic.casefold() not in used:
             files[f"Topics/{topic}.md"] = NEW_TOPIC

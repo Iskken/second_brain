@@ -85,6 +85,12 @@ topic it created that nothing else links to. A note edited in Obsidian is kept. 
 A `priority` property of `high`, `medium` or `low`; no property means none. Set by the buttons under a
 confirmation, by `!high` (or `!medium`, `!low`) in the message, or in Obsidian. The bot never guesses it.
 
+## Done
+
+`done: true` marks a note as finished; no property means it is not. Set by the Done button under a
+confirmation (tap again to unmark), or in Obsidian. The note stays where it is, but its reminders are
+no longer sent. The bot never guesses it.
+
 ## Choosing links
 
 Hashtags replace the guessed links: `fix the login bug #tech #digital` links only to those two.

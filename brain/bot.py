@@ -6,7 +6,7 @@ import traceback
 import urllib.request
 from datetime import datetime
 
-from . import links, priority
+from . import links, priority, properties
 from .github import Conflict
 from .notes import FOLDERS, NEW_TOPIC, QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError
@@ -31,9 +31,9 @@ class Telegram:
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.load(response)["result"]
 
-    def send(self, chat, text, update_id=None, level=None):
+    def send(self, chat, text, update_id=None, level=None, done=False):
         """Send a message. Given the update it confirms, add buttons for it."""
-        extra = {} if update_id is None else {"reply_markup": buttons(update_id, level)}
+        extra = {} if update_id is None else {"reply_markup": buttons(update_id, level, done)}
         self.call("sendMessage", chat_id=chat, text=text, **extra)
 
     def prompt(self, chat, text):
@@ -50,31 +50,32 @@ class Telegram:
         message = query["message"]
         self.call("editMessageText", chat_id=message["chat"]["id"], message_id=message["message_id"], text=text)
 
-
-    def mark_priority(self, query, level, update_id):
-        """Move the tick to the chosen priority button."""
-        self.call("answerCallbackQuery", callback_query_id=query["id"], text=f"Priority: {level}")
+    def update_buttons(self, query, text, update_id, level, done):
+        """Say what changed, and move the ticks to match the note."""
+        self.call("answerCallbackQuery", callback_query_id=query["id"], text=text)
         message = query["message"]
         self.call(
             "editMessageReplyMarkup",
             chat_id=message["chat"]["id"],
             message_id=message["message_id"],
-            reply_markup=buttons(update_id, level),
+            reply_markup=buttons(update_id, level, done),
         )
 
     def alert(self, query, text):
         self.call("answerCallbackQuery", callback_query_id=query["id"], text=text, show_alert=True)
 
 
-def buttons(update_id, level):
-    """Undo, plus the priorities unless level is None (a quick reminder has no note to mark)."""
+def buttons(update_id, level, done=False):
+    """Undo, plus the priorities and Done unless level is None (a quick reminder has no note to mark)."""
     rows = [[{"text": "Undo", "callback_data": f"undo:{update_id}"}]]
     if level is not None:
         choices = [
             {"text": f"✓ {label}" if name == level else label, "callback_data": f"priority:{update_id}:{name}"}
             for name, label in priority.LEVELS.items()
         ]
-        rows = [choices[:2], choices[2:], *rows]  # two per row, to fit on a phone
+        # The button says what to change to, so a tap delivered twice does not flip it back.
+        toggle = {"text": "✓ Done" if done else "Done", "callback_data": f"done:{update_id}:{'no' if done else 'yes'}"}
+        rows = [choices[:2], choices[2:], [toggle, *rows[0]]]  # two per row, to fit on a phone
     return {"inline_keyboard": rows}
 
 
@@ -102,8 +103,8 @@ def handle(update, user_id, vault, telegram, sort, ask=None):
 
     result = save(update["update_id"], text, datetime.fromtimestamp(message["date"], TIMEZONE), vault, sort)
     if result:
-        text, level = result
-        reply(telegram, user_id, text, update["update_id"], level)
+        text, *marks = result
+        reply(telegram, user_id, text, update["update_id"], *marks)
 
 
 def answer(question, user_id, vault, telegram, ask):
@@ -130,40 +131,51 @@ def answer(question, user_id, vault, telegram, ask):
 
 def press(query, user_id, vault, telegram):
     """Handle a tap on a button."""
-    match = re.fullmatch(rf"undo:(\d+)|priority:(\d+):({'|'.join(priority.LEVELS)})", query.get("data", ""))
+    pattern = rf"undo:(\d+)|(?:priority:(\d+):({'|'.join(priority.LEVELS)})|done:(\d+):(yes|no))"
+    match = re.fullmatch(pattern, query.get("data", ""))
     if query["from"]["id"] != user_id or not match or "message" not in query:
         return
-    undo_id, update_id, level = match.groups()
-    result = undo(int(undo_id), vault) if undo_id else set_priority(int(update_id), level, vault)
+    undo_id, priority_id, level, done_id, done = match.groups()
+    if undo_id:
+        result = undo(int(undo_id), vault)
+    elif priority_id:
+        marks = mark(int(priority_id), {"priority": level}, vault)
+        text = f"Priority: {level}"
+    else:
+        marks = mark(int(done_id), {"done": done == "yes"}, vault)
+        text = "Marked as done" if done == "yes" else "No longer done"
     try:
         if undo_id:
             telegram.answer_button(query, result)
-        elif result:
-            telegram.alert(query, result)
+        elif marks:
+            telegram.update_buttons(query, text, int(priority_id or done_id), *marks)
         else:
-            telegram.mark_priority(query, level, int(update_id))
+            telegram.alert(query, "That note was moved or deleted. If it still exists, change it in Obsidian.")
     except OSError:
         pass
 
 
-def set_priority(update_id, level, vault):
-    """Change a saved note's priority. Return an explanation if that is not possible."""
+def mark(update_id, choice, vault):
+    """Set a saved note's "priority" or "done". Return the note's (priority, done), or None if it is gone."""
     log = f".brain/messages/{update_id}.json"
 
     def change(s):
         record = json.loads(s.read(log)) if log in s.files else {}
         path = record.get("note")
         if not path or path not in s.files:
-            return "That note was moved or deleted. If it still exists, set its priority in Obsidian."
-        old = s.read(path)
-        new = priority.write(old, level)
-        record["priority"] = level  # kept for when an unsorted note is sorted later
+            return None
+        old = new = s.read(path)
+        if "priority" in choice:
+            new = priority.write(new, choice["priority"])
+        if "done" in choice:
+            new = properties.set_finished(new, choice["done"])
+        record.update(choice)  # kept for when an unsorted note is sorted later
         if fingerprint(old) == record.get("hash"):
             record["hash"] = fingerprint(new)  # not if edited by hand, so Undo still protects that
         files = {p: t for p, t in ((path, new), (log, dump(record))) if t != s.read(p)}
         if files:
-            s.commit(files, f"Set priority to {level}")
-        return None
+            s.commit(files, "Set " + ", ".join(f"{k} to {str(v).lower()}" for k, v in choice.items()))
+        return priority.current(new), properties.is_finished(new)
 
     return retry(vault, change)
 
@@ -223,7 +235,7 @@ def fingerprint(text):
 
 
 def save(update_id, text, created, vault, sort):
-    """Return (confirmation, priority), or None if this update was already saved."""
+    """Return (confirmation, priority, done), or None if this update was already saved."""
     log = f".brain/messages/{update_id}.json"
     record = {"message": text, "created": created.isoformat()}
 
@@ -248,7 +260,7 @@ def save(update_id, text, created, vault, sort):
 
     if retry(vault, write) is None:
         return None
-    return confirmation(note, sorted_ok), shown_priority(note)
+    return confirmation(note, sorted_ok), shown_priority(note), note.done
 
 
 def classify(text, notes, created, sort):
@@ -260,6 +272,7 @@ def note_files(snapshot, log, record, note):
     """Everything to commit for a note: the note, new topics, its reminder and its log entry."""
     created = datetime.fromisoformat(record["created"])
     note.priority = record.get("priority") or priority.read(record["message"])
+    note.done = record.get("done", False)
     body = links.split(record["message"])[0]
     files = build(body, note, created, [p for p in snapshot.paths if p.endswith(".md")])
     path = next(iter(files), None)  # None for a quick reminder
@@ -317,9 +330,9 @@ def show(times):
     return "; ".join(f"{t:%a %d %b %Y, %H:%M}" for t in times)
 
 
-def reply(telegram, chat, text, update_id=None, level=None):
+def reply(telegram, chat, text, update_id=None, level=None, done=False):
     try:
-        telegram.send(chat, text, update_id, level)
+        telegram.send(chat, text, update_id, level, done)
     except OSError:
         pass  # The note is safe; a retry would not help.
 

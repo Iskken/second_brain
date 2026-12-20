@@ -68,7 +68,7 @@ class PriorityBotTests(unittest.TestCase):
         self.tap("high")
         self.tap("low")
         self.assertIn("priority: low\n", self.note())
-        self.assertEqual(self.telegram.marked, [(7, "high"), (7, "low")])
+        self.assertEqual(self.telegram.marked, [(7, "high", False), (7, "low", False)])
         self.assertIn("Note removed", undo(7, self.vault))
 
     def test_button_keeps_edits_and_undo_still_protects_them(self):
@@ -126,7 +126,7 @@ class PriorityBotTests(unittest.TestCase):
 
     def test_current_level_is_ticked(self):
         labels = [b["text"] for row in buttons(7, "low")["inline_keyboard"] for b in row]
-        self.assertEqual(labels, ["🔴 High", "🟡 Medium", "✓ 🔵 Low", "⚪ None", "Undo"])
+        self.assertEqual(labels, ["🔴 High", "🟡 Medium", "✓ 🔵 Low", "⚪ None", "Done", "Undo"])
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timedelta
 
 from .bot import REMINDERS, dump, reply, retry
+from .properties import is_finished
 from .resort import choose, move, stuck, update_id
 
 LATE = timedelta(minutes=3)
@@ -14,18 +15,20 @@ def tick(user_id, vault, telegram, sort, now):
     # One note at a time, to finish within cron-job.org's 30 seconds.
     if path := choose(stuck(vault.load()), now):
         if result := move(vault, path, sort):
-            text, level = result
-            reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}", update_id(path), level)
+            text, *marks = result
+            reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}", update_id(path), *marks)
 
 
 def send_due(user_id, vault, telegram, now):
-    sent = []
+    sent = []  # or skipped, because the note is done
     failed = None
-    for r in load(vault.load()):
+    snapshot = vault.load()
+    for r in load(snapshot):
         if datetime.fromisoformat(r["remind_at"]) > now:
             continue
         try:
-            telegram.send(user_id, message(r, now))
+            if not note_is_done(snapshot, r["id"]):
+                telegram.send(user_id, message(r, now))
             sent.append(r)
         except OSError as e:
             failed = e  # stays in the list, so the next check tries again
@@ -43,6 +46,13 @@ def send_due(user_id, vault, telegram, now):
 
 def load(snapshot):
     return json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
+
+
+def note_is_done(snapshot, id):
+    """Checked only when a reminder is due, so it also covers notes marked done in Obsidian."""
+    log = f".brain/messages/{id}.json"
+    path = json.loads(snapshot.read(log)).get("note") if log in snapshot.files else None
+    return path in snapshot.files and is_finished(snapshot.read(path))
 
 
 def message(reminder, now):
