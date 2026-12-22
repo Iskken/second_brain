@@ -25,7 +25,3 @@ def write(text, name, value):
 
 def is_finished(text):
     return read(text, "done") == "true"
-
-
-def set_finished(text, finished):
-    return write(text, "done", "true" if finished else None)

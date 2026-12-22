@@ -17,12 +17,6 @@ def strip(text):
     return re.sub(MARK + r"[ \t]*", "", text, flags=re.IGNORECASE).strip()
 
 
-def current(text):
-    """Return the level in a note's priority property."""
-    level = properties.read(text, "priority")
-    return level if level in LEVELS else "none"
-
-
 def write(text, level):
     """Return a note's text with its priority property set, leaving everything else as it is."""
     return properties.write(text, "priority", None if level == "none" else level)
