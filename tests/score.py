@@ -47,6 +47,9 @@ for s in samples:
         bad.append("no topics")
     if r.remind_at != want:
         bad.append(f"reminder {r.remind_at}, wanted {want}")
+    # Samples without "repeat" must not repeat.
+    if (repeat := str(r.repeat or ("other" if r.cannot_repeat else "none"))) != s.get("repeat", "none"):
+        bad.append(f"repeat {repeat}, wanted {s.get('repeat', 'none')}")
     good += not bad
     new = [t for t in r.topics if t not in TOPICS]
     print("FAIL" if bad else "ok  ", f"{s['message'][:50]!r} -> {r.type} | {r.title} | {r.topics}",

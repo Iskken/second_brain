@@ -6,7 +6,7 @@ import traceback
 import urllib.request
 from datetime import datetime
 
-from . import links, priority
+from . import links, priority, properties
 from .github import Conflict
 from .notes import FOLDERS, NEW_TOPIC, QUICK, build, describe_topics
 from .sorter import TIMEZONE, Sorted, SortError
@@ -35,6 +35,11 @@ class Telegram:
         """Send a message. Given the update it confirms, add buttons for it."""
         extra = {} if update_id is None else {"reply_markup": buttons(update_id, level)}
         self.call("sendMessage", chat_id=chat, text=text, **extra)
+
+    def send_repeating(self, chat, text, update_id):
+        """Send a reminder that will come back, with a button to stop it."""
+        stop = {"text": "Stop repeating", "callback_data": f"stop:{update_id}"}
+        self.call("sendMessage", chat_id=chat, text=text, reply_markup={"inline_keyboard": [[stop]]})
 
     def prompt(self, chat, text):
         """Send a message that opens the reply box, so the answer arrives as a reply to it."""
@@ -129,14 +134,17 @@ def answer(question, user_id, vault, telegram, ask):
 
 def press(query, user_id, vault, telegram):
     """Handle a tap on a button."""
-    pattern = rf"undo:(\d+)|priority:(\d+):({'|'.join(priority.LEVELS)})"
+    pattern = rf"(undo|stop):(\d+)|priority:(\d+):({'|'.join(priority.LEVELS)})"
     match = re.fullmatch(pattern, query.get("data", ""))
     if query["from"]["id"] != user_id or not match or "message" not in query:
         return
-    undo_id, update_id, level = match.groups()
-    result = undo(int(undo_id), vault) if undo_id else set_priority(int(update_id), level, vault)
+    action, action_id, update_id, level = match.groups()
+    if action:
+        result = (undo if action == "undo" else stop)(int(action_id), vault)
+    else:
+        result = set_priority(int(update_id), level, vault)
     try:
-        if undo_id:
+        if action:
             telegram.answer_button(query, result)
         elif result:
             telegram.update_buttons(query, f"Priority: {level}", int(update_id), level)
@@ -148,24 +156,43 @@ def press(query, user_id, vault, telegram):
 
 def set_priority(update_id, level, vault):
     """Change a saved note's priority. Return False if the note is gone."""
-    log = f".brain/messages/{update_id}.json"
-
     def change(s):
-        record = json.loads(s.read(log)) if log in s.files else {}
-        path = record.get("note")
-        if not path or path not in s.files:
-            return False
-        old = s.read(path)
-        new = priority.write(old, level)
-        record["priority"] = level  # kept for when an unsorted note is sorted later
-        if fingerprint(old) == record.get("hash"):
-            record["hash"] = fingerprint(new)  # not if edited by hand, so Undo still protects that
-        files = {p: t for p, t in ((path, new), (log, dump(record))) if t != s.read(p)}
+        # The level is also kept in the record, for when an unsorted note is sorted later.
+        files = edit(s, update_id, lambda text: priority.write(text, level), priority=level)
         if files:
             s.commit(files, f"Set priority to {level}")
-        return True
+        return files is not None
 
     return retry(vault, change)
+
+
+def edit(snapshot, update_id, change, **record_changes):
+    """Return what to commit to change a message's note, or None if the note is gone."""
+    log = f".brain/messages/{update_id}.json"
+    record = json.loads(snapshot.read(log)) if log in snapshot.files else {}
+    path = record.get("note")
+    if not path or path not in snapshot.files:
+        return None
+    old = snapshot.read(path)
+    new = change(old)
+    record.update(record_changes)
+    if fingerprint(old) == record.get("hash"):
+        record["hash"] = fingerprint(new)  # not if edited by hand, so Undo still protects that
+    return {p: t for p, t in ((path, new), (log, dump(record))) if t != snapshot.read(p)}
+
+
+def stop(update_id, vault):
+    """Cancel a message's reminders and mark its note as done, and return what to tell the user."""
+    def remove(s):
+        reminders = json.loads(s.read(REMINDERS)) if REMINDERS in s.files else []
+        left = [r for r in reminders if r["id"] != update_id]
+        if left == reminders:
+            return "This reminder has already stopped."
+        title = next(r["title"] for r in reminders if r["id"] == update_id)
+        s.commit({REMINDERS: dump(left), **(edit(s, update_id, properties.end_repeat) or {})}, "Stop reminder")
+        return f"Stopped repeating: {title}"
+
+    return retry(vault, remove)
 
 
 def undo(update_id, vault):
@@ -267,7 +294,11 @@ def note_files(snapshot, log, record, note):
         reminders = json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
         update_id = int(log.rsplit("/", 1)[-1].removesuffix(".json"))
         for at in note.remind_at:
-            reminders.append({"id": update_id, "title": note.title, "text": body, "remind_at": at.isoformat()})
+            reminder = {"id": update_id, "title": note.title, "text": body, "remind_at": at.isoformat()}
+            if note.repeat:
+                reminder["repeat"] = {**note.repeat.dump(), "start": at.isoformat()}
+                reminder["day"] = f"{note.remind_at[0]:%Y-%m-%d}"  # the day its note is due
+            reminders.append(reminder)
         files[REMINDERS] = dump(reminders)
     files[log] = dump({
         **record,
@@ -306,6 +337,10 @@ def confirmation(note, sorted_ok):
         text += f"\nNot linked, because {'; '.join(note.unclear)}"
     if note.remind_at:
         text += f"\nReminder{'s' if len(note.remind_at) > 1 else ''}: {show(note.remind_at)}"
+    if note.repeat:
+        text += f"\nRepeats {note.repeat}"
+    if note.cannot_repeat:
+        text += "\nI can't repeat reminders in that pattern, so this won't come back."
     return text
 
 

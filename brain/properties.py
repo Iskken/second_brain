@@ -25,3 +25,13 @@ def write(text, name, value):
 
 def is_finished(text):
     return read(text, "done") == "true"
+
+
+def start_day(text, day):
+    """Return a repeating note's text, unfinished and due on this day."""
+    return write(write(text, "done", None), "due", day)
+
+
+def end_repeat(text):
+    """Return a repeating note's text as a finished, ordinary note."""
+    return write(write(text, "repeat", None), "done", "true")

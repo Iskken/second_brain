@@ -64,7 +64,7 @@ the title (filename), type, links, and reminder time.
 1. Check Telegram's secret header and the sender's ID. Ignore anyone else.
 2. Commit the original message to `.brain/messages/<update_id>.json`. If it is already marked done, stop.
 3. Send Gemini the message, current local time, and existing topics with their descriptions. It returns JSON:
-   `type`, `title`, `topics`, `remind_at`.
+   `type`, `title`, `topics`, `remind_at`, and how it repeats.
 4. Code validates the JSON and builds safe file paths. Gemini never chooses a path.
 5. In **one commit**: write the note, any new topics and reminder, and mark the message done.
 6. Reply, e.g. "Saved to Tasks, linked to Health. Reminder: tomorrow 15:00".
@@ -90,7 +90,7 @@ confirmation, by `!high` (or `!medium`, `!low`) in the message, or in Obsidian. 
 `done: true` marks a note as finished; no property means it is not. Set only in Obsidian,
 usually with the checkbox on the dashboard. The note is not deleted, but its reminders are no longer sent.
 
-To hide finished notes from the graph, put `-[done:true]` in the graph view's Filters → Search files.
+To hide finished notes and repeating tasks from the graph, put `-[done:true] -[repeat]` in the graph view's Filters → Search files.
 This is an Obsidian setting, not something the bot controls.
 
 ## Choosing links
@@ -105,7 +105,16 @@ If it fits nothing, it becomes a new topic; if it fits several, it is left off a
 - The check endpoint requires a secret, sends everything due, then removes it from the list.
 - Quick reminders due within 24 hours ("drink water in 3 minutes") are sent without saving a note.
   If in doubt, it is a task and gets one.
-- A message can set several reminders, but not repeating ones.
+- A message can set several reminders.
+- Reminders can repeat every N days, weeks, months or years, with an optional end date: "every Thursday at
+  1 pm", "every weekday at 8 until June". Other patterns, such as hourly, are sent once and the reply says so.
+- After a repeating reminder is sent, its entry moves to the next time. Missed ones are sent once, not
+  once each.
+- Its note has `due: 2026-12-24` and `repeat: every week at 13:00` instead of `remind_at`. When the next day
+  comes, the bot moves `due` to it and clears `done`, so `done` means done for that day and skips the rest of
+  that day's reminders. The dashboard lists it on its `due` day, under "Tasks for today".
+- To end one, tap Stop repeating under any of its reminders: that marks the note as done and removes `repeat`.
+  Undo works too. Deleting the note alone does not stop the reminders.
 - The same check retries an unsorted `Inbox` note: every minute for 15 minutes, then every 15.
   If its reminder is overdue by then, it is sent marked as late.
 - Times are read as `Europe/Budapest`, which handles summer and winter time.
