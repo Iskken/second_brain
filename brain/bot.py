@@ -323,7 +323,8 @@ def retry(vault, action):
 
 def confirmation(note, sorted_ok):
     if note.type == QUICK:
-        return f"I'll remind you: {note.title}\n{show(note.remind_at)} (no note saved)"
+        repeats = f"\nRepeats {note.repeat}" if note.repeat else ""
+        return f"I'll remind you: {note.title}\n{show(note.remind_at)} (no note saved){repeats}"
     text = f"Saved to {FOLDERS[note.type]}: {note.title}" if sorted_ok else UNSORTED_REPLY
     if note.topics:
         text += f"\nLinked to {', '.join(note.topics)}"
@@ -331,8 +332,6 @@ def confirmation(note, sorted_ok):
         text += f"\nNot linked, because {'; '.join(note.unclear)}"
     if note.remind_at:
         text += f"\nReminder{'s' if len(note.remind_at) > 1 else ''}: {show(note.remind_at)}"
-    if note.repeat:
-        text += f"\nRepeats {note.repeat}"
     if note.cannot_repeat:
         text += "\nI can't repeat reminders in that pattern, so this won't come back."
     return text

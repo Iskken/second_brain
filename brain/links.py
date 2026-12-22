@@ -18,8 +18,8 @@ def split(text):
 
 
 def apply(note, tags, notes):
-    """Replace the note's guessed topics with the ones asked for, if any."""
-    if tags:
+    """Replace the note's guessed topics with the ones asked for, if any. A repeating reminder has no note to link."""
+    if tags and not note.repeat:
         note.topics, note.unclear = resolve(tags, notes)
         if note.type == QUICK:
             note.type = "task"  # links need a note

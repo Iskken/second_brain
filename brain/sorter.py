@@ -131,8 +131,10 @@ def parse(data, existing, now):
         repeat = None
     cannot_repeat = bool(remind_at) and data.get("repeat") == "other"
 
-    # A quick reminder leaves no note, so anything doubtful is kept as a task instead.
-    if kind == QUICK and (not remind_at or repeat or cannot_repeat or remind_at[-1] - now > timedelta(hours=24)):
+    # A reminder leaves no note, so anything doubtful is kept as a task instead.
+    if repeat:
+        kind = QUICK  # a note would sit in the graph and dashboard without ever being finished
+    elif kind == QUICK and (not remind_at or cannot_repeat or remind_at[-1] - now > timedelta(hours=24)):
         kind = "task"
     if kind == QUICK:
         topics = []

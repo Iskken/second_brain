@@ -14,7 +14,7 @@ FOLDERS = {
 
 
 NEW_TOPIC = "---\ntype: topic\n---\n"
-QUICK = "reminder"  # sent once and never saved as a note
+QUICK = "reminder"  # quick or repeating: sent, but never saved as a note
 
 
 def clean_name(text):
@@ -51,8 +51,6 @@ def build(message, note, created, existing_paths):
     if note.remind_at:
         times = [t.isoformat(timespec="seconds") for t in note.remind_at]
         meta.append("remind_at:" + (f" {times[0]}" if len(times) == 1 else "".join(f"\n  - {t}" for t in times)))
-    if note.repeat:
-        meta.append(f"repeat: {note.repeat}")
     meta.append("source: telegram")
 
     text = "---\n" + "\n".join(meta) + "\n---\n\n" + message.strip() + "\n"

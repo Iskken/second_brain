@@ -56,7 +56,7 @@ Call the dentist tomorrow at 3pm
 Related: [[Health]]
 ```
 
-`remind_at` and `repeat` (e.g. `every week`) are optional and only for tasks. A task with a day but no time gets a 09:00 reminder. Your wording is kept as written; Gemini adds only
+`remind_at` is optional and only for tasks. A task with a day but no time gets a 09:00 reminder. Your wording is kept as written; Gemini adds only
 the title (filename), type, links, and reminder time.
 
 ## Saving a note
@@ -109,9 +109,9 @@ If it fits nothing, it becomes a new topic; if it fits several, it is left off a
 - Reminders can repeat every N days, weeks, months or years, with an optional end date: "every Thursday at
   1 pm", "every weekday at 8 until June". Other patterns, such as hourly, are sent once and the reply says so.
 - After a repeating reminder is sent, its entry moves to the next time. Missed ones are sent once, not
-  once each. The note's own `remind_at` stays at the first time.
-- To end one, tap Stop repeating under any of its reminders, or Undo. Marking the note as done skips
-  its reminders until it is unmarked. Deleting the note alone does not stop them.
+  once each.
+- Repeating reminders are not saved as notes, so they stay out of the graph and dashboard. `/ask` can list them.
+- To end one, tap Stop repeating under any of its reminders, or Undo.
 - The same check retries an unsorted `Inbox` note: every minute for 15 minutes, then every 15.
   If its reminder is overdue by then, it is sent marked as late.
 - Times are read as `Europe/Budapest`, which handles summer and winter time.

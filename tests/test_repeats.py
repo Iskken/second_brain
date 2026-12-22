@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import datetime, timedelta
 
-from brain import repeats
+from brain import links, repeats
 from brain.bot import REMINDERS, confirmation, handle, undo
 from brain.notes import build
 from brain.reminders import tick
@@ -50,11 +50,11 @@ class RepeatTests(unittest.TestCase):
 
 
 class ParseTests(unittest.TestCase):
-    def test_weekly_is_kept_as_a_task_and_shown(self):
-        note = sorted_as(type="reminder", remind_at=["2026-12-23T13:00"])
-        self.assertEqual((note.type, str(note.repeat)), ("task", "every week"))
-        self.assertIn("\nRepeats every week", confirmation(note, True))
-        self.assertIn("\nrepeat: every week\n", build("x", note, NOW, [])["Tasks/T.md"])
+    def test_repeating_task_leaves_no_note_even_with_hashtags(self):
+        note = links.apply(sorted_as(topics=["Family"]), ["family"], {})
+        self.assertEqual((note.type, note.topics, str(note.repeat)), ("reminder", [], "every week"))
+        self.assertIn("(no note saved)\nRepeats every week", confirmation(note, True))
+        self.assertEqual(build("x", note, NOW, []), {})
 
     def test_past_start_moves_to_the_next_one(self):
         self.assertEqual(sorted_as(remind_at=["2026-12-17T13:00"]).remind_at, [THURSDAY])
@@ -119,7 +119,7 @@ class RepeatingReminderTests(unittest.TestCase):
         self.tick(THURSDAY + WEEK)
         self.assertEqual((len(self.telegram.sent), self.telegram.repeating, self.pending()), (2, [7], []))
 
-    def test_stop_keeps_the_note(self):
+    def test_stop_button(self):
         self.add()
         self.tick(THURSDAY)
         self.tap_stop(sender=2)
@@ -128,22 +128,23 @@ class RepeatingReminderTests(unittest.TestCase):
         self.tap_stop()
         self.assertEqual(self.telegram.edits, ["Stopped repeating: T", "This reminder has already stopped."])
         self.assertEqual(self.pending(), [])
-        self.assertIn("Tasks/T.md", self.vault.store)
+
+    def test_nothing_reaches_obsidian(self):
+        self.add()
+        self.tick(THURSDAY)
+        self.assertEqual([p for p in self.vault.store if not p.startswith(".brain/")], [])
+
+    def test_works_after_sorting_from_inbox(self):
+        handle(update("call"), ME, self.vault, FakeTelegram(), broken)
+        tick(ME, self.vault, self.telegram, lambda *a: sorted_as(), NOW)
+        self.assertIn("Repeats every week", self.telegram.sent[0])
+        self.assertEqual(self.pending(), [THURSDAY])
+        self.assertEqual([p for p in self.vault.store if p.endswith(".md")], [])
 
     def test_undo_cancels(self):
         self.add()
         self.assertIn("Reminder cancelled", undo(7, self.vault))
         self.assertEqual(self.pending(), [])
-
-    def test_done_skips_but_keeps_the_schedule(self):
-        self.add()
-        note = self.vault.store["Tasks/T.md"]
-        self.vault.store["Tasks/T.md"] = note.replace("type: task\n", "type: task\ndone: true\n")
-        self.tick(THURSDAY)
-        self.assertEqual((self.telegram.sent, self.pending()), ([], [THURSDAY + WEEK]))
-        self.vault.store["Tasks/T.md"] = note
-        self.tick(THURSDAY + WEEK)
-        self.assertEqual(len(self.telegram.sent), 1)
 
     def test_conflict_does_not_resend(self):
         self.add()
