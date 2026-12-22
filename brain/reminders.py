@@ -2,9 +2,11 @@
 import json
 from datetime import datetime, timedelta
 
-from .bot import REMINDERS, dump, reply, retry
+from . import repeats
+from .bot import REMINDERS, dump, reply, retry, show
 from .properties import is_finished
 from .resort import choose, move, stuck, update_id
+from .sorter import TIMEZONE
 
 LATE = timedelta(minutes=3)
 MAX_TEXT = 3500  # Telegram allows 4096
@@ -28,24 +30,40 @@ def send_due(user_id, vault, telegram, now):
             continue
         try:
             if not note_is_done(snapshot, r["id"]):
-                telegram.send(user_id, message(r, now))
+                if upcoming := following(r, now):
+                    telegram.send_repeating(user_id, f"{message(r, now)}\n\nNext: {show([upcoming])}", r["id"])
+                else:
+                    telegram.send(user_id, message(r, now))
             sent.append(r)
         except OSError as e:
             failed = e  # stays in the list, so the next check tries again
 
     if sent:
         # Removed only after sending: a crash here repeats a reminder rather than losing it.
-        def remove(s):
-            left = [r for r in load(s) if r not in sent]
+        def update(s):
+            left = []
+            for r in load(s):
+                if r not in sent:
+                    left.append(r)
+                elif upcoming := following(r, now):
+                    left.append({**r, "remind_at": upcoming.isoformat()})
             s.commit({REMINDERS: dump(left)}, "Send reminder")
 
-        retry(vault, remove)
+        retry(vault, update)
     if failed:
         raise failed
 
 
 def load(snapshot):
     return json.loads(snapshot.read(REMINDERS)) if REMINDERS in snapshot.files else []
+
+
+def following(reminder, now):
+    """Return when a repeating reminder is next due, skipping any that were missed, or None."""
+    if not (repeat := reminder.get("repeat")):
+        return None
+    start = datetime.fromisoformat(repeat["start"]).astimezone(TIMEZONE)
+    return repeats.load(repeat).after(start, now.astimezone(TIMEZONE))
 
 
 def note_is_done(snapshot, id):

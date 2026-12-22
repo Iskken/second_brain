@@ -56,7 +56,7 @@ Call the dentist tomorrow at 3pm
 Related: [[Health]]
 ```
 
-`remind_at` is optional and only for tasks. A task with a day but no time gets a 09:00 reminder. Your wording is kept as written; Gemini adds only
+`remind_at` and `repeat` (e.g. `every week`) are optional and only for tasks. A task with a day but no time gets a 09:00 reminder. Your wording is kept as written; Gemini adds only
 the title (filename), type, links, and reminder time.
 
 ## Saving a note
@@ -64,7 +64,7 @@ the title (filename), type, links, and reminder time.
 1. Check Telegram's secret header and the sender's ID. Ignore anyone else.
 2. Commit the original message to `.brain/messages/<update_id>.json`. If it is already marked done, stop.
 3. Send Gemini the message, current local time, and existing topics with their descriptions. It returns JSON:
-   `type`, `title`, `topics`, `remind_at`.
+   `type`, `title`, `topics`, `remind_at`, and how it repeats.
 4. Code validates the JSON and builds safe file paths. Gemini never chooses a path.
 5. In **one commit**: write the note, any new topics and reminder, and mark the message done.
 6. Reply, e.g. "Saved to Tasks, linked to Health. Reminder: tomorrow 15:00".
@@ -105,7 +105,13 @@ If it fits nothing, it becomes a new topic; if it fits several, it is left off a
 - The check endpoint requires a secret, sends everything due, then removes it from the list.
 - Quick reminders due within 24 hours ("drink water in 3 minutes") are sent without saving a note.
   If in doubt, it is a task and gets one.
-- A message can set several reminders, but not repeating ones.
+- A message can set several reminders.
+- Reminders can repeat every N days, weeks, months or years, with an optional end date: "every Thursday at
+  1 pm", "every weekday at 8 until June". Other patterns, such as hourly, are sent once and the reply says so.
+- After a repeating reminder is sent, its entry moves to the next time. Missed ones are sent once, not
+  once each. The note's own `remind_at` stays at the first time.
+- To end one, tap Stop repeating under any of its reminders, or Undo. Marking the note as done skips
+  its reminders until it is unmarked. Deleting the note alone does not stop them.
 - The same check retries an unsorted `Inbox` note: every minute for 15 minutes, then every 15.
   If its reminder is overdue by then, it is sent marked as late.
 - Times are read as `Europe/Budapest`, which handles summer and winter time.

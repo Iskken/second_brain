@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from .gemini import BACKUP_MODEL, MODEL, generate
 from .gemini import GeminiError as SortError
 from .notes import FOLDERS, QUICK, clean_name
+from .repeats import MAX_EVERY, UNITS, Repeat
 
 TIMEZONE = ZoneInfo("Europe/Budapest")
 MAX_REMINDERS = 10
@@ -40,8 +41,16 @@ topics - what the note is about, at most 3. These become hubs in a graph.
 
 remind_at - for a task or reminder that asks for a reminder or gives a day or time: a list with every
 time asked for. "On the 2nd and 3rd at 1 pm" is two. Local time as YYYY-MM-DDTHH:MM; use 09:00 if
-there is a day but no time. A weekday means its next occurrence. If it repeats ("every Monday"),
-give only the next one. Otherwise an empty list.
+there is a day but no time. A weekday means its next occurrence. If it repeats,
+give only the next occurrence of each: "every Monday" is one, "every Monday and Thursday" is two, and
+"every weekday" is five. Otherwise an empty list.
+
+repeat - how often every time in remind_at comes back: daily, weekly, monthly or yearly. "none" if it
+does not repeat, or if remind_at is empty. "other" if it repeats in a way that these cannot express
+exactly, such as every hour or the first Monday of the month.
+repeat_every - 1, or the interval if longer: "every other week" is weekly with 2.
+repeat_until - the last day to repeat on, as YYYY-MM-DD, if an end is given ("until June", "for two
+weeks"). Otherwise "".
 
 Now: {now}
 Existing topics and their descriptions: {topics}"""
@@ -53,8 +62,11 @@ SCHEMA = {
         "title": {"type": "STRING"},
         "topics": {"type": "ARRAY", "items": {"type": "STRING"}},
         "remind_at": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "repeat": {"type": "STRING", "enum": ["none", *UNITS, "other"]},
+        "repeat_every": {"type": "INTEGER"},
+        "repeat_until": {"type": "STRING"},
     },
-    "required": ["type", "title", "topics", "remind_at"],
+    "required": ["type", "title", "topics", "remind_at", "repeat", "repeat_every", "repeat_until"],
 }
 
 
@@ -64,6 +76,8 @@ class Sorted:
     title: str
     topics: list[str] = field(default_factory=list)
     remind_at: list[datetime] = field(default_factory=list)
+    repeat: Repeat | None = None  # applies to every time in remind_at
+    cannot_repeat: bool = False  # it should repeat, but in a way that is not supported
     priority: str = "none"
     unclear: list[str] = field(default_factory=list)  # hashtags that fit several notes
 
@@ -102,22 +116,41 @@ def parse(data, existing, now):
         if name and name.casefold() not in {t.casefold() for t in topics}:
             topics.append(name)
 
+    repeat = parse_repeat(data)
     remind_at = set()
     if kind in ("task", QUICK):
         for text in data["remind_at"]:
             at = datetime.fromisoformat(text)
-            at = at if at.tzinfo else at.replace(tzinfo=TIMEZONE)
-            if at > now:
+            at = at.astimezone(TIMEZONE) if at.tzinfo else at.replace(tzinfo=TIMEZONE)
+            if repeat:
+                at = repeat.after(at, now)
+            if at and at > now:
                 remind_at.add(at)
     remind_at = sorted(remind_at)[:MAX_REMINDERS]
+    if not remind_at:
+        repeat = None
+    cannot_repeat = bool(remind_at) and data.get("repeat") == "other"
 
     # A quick reminder leaves no note, so anything doubtful is kept as a task instead.
-    if kind == QUICK and (not remind_at or remind_at[-1] - now > timedelta(hours=24)):
+    if kind == QUICK and (not remind_at or repeat or cannot_repeat or remind_at[-1] - now > timedelta(hours=24)):
         kind = "task"
     if kind == QUICK:
         topics = []
 
-    return Sorted(kind, clean_name(data["title"]) or "Untitled", topics[:3], remind_at)
+    return Sorted(kind, clean_name(data["title"]) or "Untitled", topics[:3], remind_at, repeat, cannot_repeat)
+
+
+def parse_repeat(data):
+    unit = UNITS.get(data.get("repeat"))
+    if not unit:
+        return None
+    every = int(data.get("repeat_every") or 1)
+    if not 1 <= every <= MAX_EVERY:
+        raise ValueError(f"cannot repeat every {every}")
+    until = data.get("repeat_until")
+    if until:
+        until = datetime.fromisoformat(until).replace(hour=23, minute=59, tzinfo=TIMEZONE)
+    return Repeat(unit, every, until or None)
 
 
 def _ask(message, topics, api_key, now, model, **limits):
