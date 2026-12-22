@@ -87,9 +87,11 @@ confirmation, by `!high` (or `!medium`, `!low`) in the message, or in Obsidian. 
 
 ## Done
 
-`done: true` marks a note as finished; no property means it is not. Set by the Done button under a
-confirmation (tap again to unmark), or in Obsidian. The note stays where it is, but its reminders are
-no longer sent. The bot never guesses it.
+`done: true` marks a note as finished; no property means it is not. Set only in Obsidian,
+usually with the checkbox on the dashboard. The note is not deleted, but its reminders are no longer sent.
+
+To hide finished notes from the graph, put `-[done:true]` in the graph view's Filters → Search files.
+This is an Obsidian setting, not something the bot controls.
 
 ## Choosing links
 

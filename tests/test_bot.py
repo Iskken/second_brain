@@ -55,16 +55,15 @@ class FakeTelegram:
     def __init__(self):
         self.sent, self.buttons, self.edits = [], [], []
 
-        self.levels, self.done, self.marked, self.alerts = [], [], [], []
+        self.levels, self.marked, self.alerts = [], [], []
 
-    def send(self, chat, text, update_id=None, level=None, done=False):
+    def send(self, chat, text, update_id=None, level=None):
         self.sent.append(text)
         self.buttons.append(update_id)
         self.levels.append(level)
-        self.done.append(done)
 
-    def update_buttons(self, query, text, update_id, level, done):
-        self.marked.append((update_id, level, done))
+    def update_buttons(self, query, text, update_id, level):
+        self.marked.append((update_id, level))
 
     def alert(self, query, text):
         self.alerts.append(text)

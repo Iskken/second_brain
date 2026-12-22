@@ -36,7 +36,7 @@ def choose(notes, now):
 
 
 def move(vault, old, sort, save=True):
-    """Sort one note. Return (confirmation, priority, done), or None if it still cannot be sorted."""
+    """Sort one note. Return (confirmation, priority), or None if it still cannot be sorted."""
     def attempt(s):
         if old not in stuck(s):
             return None
@@ -49,7 +49,7 @@ def move(vault, old, sort, save=True):
         # A reminder that is already overdue is kept: the next check sends it, marked as late.
         if save:
             s.commit({**note_files(s, log_path(old), record, note), old: None}, "Sort note from Inbox")
-        return confirmation(note, True), shown_priority(note), note.done
+        return confirmation(note, True), shown_priority(note)
 
     return retry(vault, attempt)
 
