@@ -3,8 +3,9 @@ import json
 from datetime import datetime, timedelta
 
 from . import repeats
-from .bot import REMINDERS, dump, reply, retry, show
+from .bot import REMINDERS, dump, edit, reply, retry, show
 from .properties import is_finished
+from .properties import start_day as reopen
 from .resort import choose, move, stuck, update_id
 from .sorter import TIMEZONE
 
@@ -13,12 +14,36 @@ MAX_TEXT = 3500  # Telegram allows 4096
 
 
 def tick(user_id, vault, telegram, sort, now):
+    start_day(vault, now)
     send_due(user_id, vault, telegram, now)
     # One note at a time, to finish within cron-job.org's 30 seconds.
     if path := choose(stuck(vault.load()), now):
         if result := move(vault, path, sort):
             text, level = result
             reply(telegram, user_id, f"Sorted a note from Inbox.\n{text}", update_id(path), level)
+
+
+def start_day(vault, now):
+    """When a repeating reminder's day comes, make its note due and unfinished again, so it can be ticked anew."""
+    today = f"{now.astimezone(TIMEZONE):%Y-%m-%d}"
+
+    def update(s):
+        reminders, days = load(s), {}
+        for r in reminders:
+            day = r["remind_at"][:10]
+            if r.get("repeat") and r["day"] < day <= today:
+                days[r["id"]] = max(day, days.get(r["id"], ""))
+        if not days:
+            return
+        files = {}
+        for r in reminders:
+            if r["id"] in days:
+                r["day"] = days[r["id"]]
+        for id, day in days.items():
+            files.update(edit(s, id, lambda text: reopen(text, day)) or {})
+        s.commit({**files, REMINDERS: dump(reminders)}, "Start the day's repeating tasks")
+
+    retry(vault, update)
 
 
 def send_due(user_id, vault, telegram, now):

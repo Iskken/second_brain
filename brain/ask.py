@@ -24,6 +24,7 @@ PROMPT = """You answer questions about the user's personal notes. You get all th
   down, so never report them as notes on a subject.
 - A note with "done: true" is finished, and its reminders are no longer sent. Without it, the idea or
   task was not marked as finished; do not assume that it was done.
+- A note with a "repeat" property comes back: "done" is only about its "due" day, and it is still active.
 - A note's "priority" property is high, medium or low. Without one, it has no priority.
 - Only the pending reminder list shows which reminders are still to come. One with "repeat" comes back
   after its next time, "remind_at".

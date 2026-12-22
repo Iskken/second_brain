@@ -14,7 +14,7 @@ FOLDERS = {
 
 
 NEW_TOPIC = "---\ntype: topic\n---\n"
-QUICK = "reminder"  # quick or repeating: sent, but never saved as a note
+QUICK = "reminder"  # sent once and never saved as a note
 
 
 def clean_name(text):
@@ -48,7 +48,11 @@ def build(message, note, created, existing_paths):
         title, n = f"{note.title} {n}", n + 1
 
     meta = [f"type: {note.type}", f"created: {created.isoformat(timespec='seconds')}"]
-    if note.remind_at:
+    if note.repeat:
+        # "due" is moved to each new day by the bot; see reminders.start_day.
+        clock = ", ".join(sorted({f"{t:%H:%M}" for t in note.remind_at}))
+        meta += [f"due: {note.remind_at[0]:%Y-%m-%d}", f"repeat: {note.repeat} at {clock}"]
+    elif note.remind_at:
         times = [t.isoformat(timespec="seconds") for t in note.remind_at]
         meta.append("remind_at:" + (f" {times[0]}" if len(times) == 1 else "".join(f"\n  - {t}" for t in times)))
     meta.append("source: telegram")

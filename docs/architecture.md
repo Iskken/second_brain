@@ -90,7 +90,7 @@ confirmation, by `!high` (or `!medium`, `!low`) in the message, or in Obsidian. 
 `done: true` marks a note as finished; no property means it is not. Set only in Obsidian,
 usually with the checkbox on the dashboard. The note is not deleted, but its reminders are no longer sent.
 
-To hide finished notes from the graph, put `-[done:true]` in the graph view's Filters → Search files.
+To hide finished notes and repeating tasks from the graph, put `-[done:true] -[repeat]` in the graph view's Filters → Search files.
 This is an Obsidian setting, not something the bot controls.
 
 ## Choosing links
@@ -110,8 +110,11 @@ If it fits nothing, it becomes a new topic; if it fits several, it is left off a
   1 pm", "every weekday at 8 until June". Other patterns, such as hourly, are sent once and the reply says so.
 - After a repeating reminder is sent, its entry moves to the next time. Missed ones are sent once, not
   once each.
-- Repeating reminders are not saved as notes, so they stay out of the graph and dashboard. `/ask` can list them.
-- To end one, tap Stop repeating under any of its reminders, or Undo.
+- Its note has `due: 2026-12-24` and `repeat: every week at 13:00` instead of `remind_at`. When the next day
+  comes, the bot moves `due` to it and clears `done`, so `done` means done for that day and skips the rest of
+  that day's reminders. The dashboard lists it on its `due` day, under "Tasks for today".
+- To end one, tap Stop repeating under any of its reminders: that marks the note as done and removes `repeat`.
+  Undo works too. Deleting the note alone does not stop the reminders.
 - The same check retries an unsorted `Inbox` note: every minute for 15 minutes, then every 15.
   If its reminder is overdue by then, it is sent marked as late.
 - Times are read as `Europe/Budapest`, which handles summer and winter time.

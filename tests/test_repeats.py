@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import datetime, timedelta
 
-from brain import links, repeats
+from brain import properties, repeats
 from brain.bot import REMINDERS, confirmation, handle, undo
 from brain.notes import build
 from brain.reminders import tick
@@ -50,11 +50,13 @@ class RepeatTests(unittest.TestCase):
 
 
 class ParseTests(unittest.TestCase):
-    def test_repeating_task_leaves_no_note_even_with_hashtags(self):
-        note = links.apply(sorted_as(topics=["Family"]), ["family"], {})
-        self.assertEqual((note.type, note.topics, str(note.repeat)), ("reminder", [], "every week"))
-        self.assertIn("(no note saved)\nRepeats every week", confirmation(note, True))
-        self.assertEqual(build("x", note, NOW, []), {})
+    def test_weekly_is_kept_as_a_task_and_shown(self):
+        note = sorted_as(type="reminder", remind_at=["2026-12-23T13:00"])
+        self.assertEqual((note.type, str(note.repeat)), ("task", "every week"))
+        self.assertIn("\nRepeats every week", confirmation(note, True))
+        text = build("x", note, NOW, [])["Tasks/T.md"]
+        self.assertIn("\ndue: 2026-12-23\nrepeat: every week at 13:00\n", text)
+        self.assertNotIn("remind_at", text)
 
     def test_past_start_moves_to_the_next_one(self):
         self.assertEqual(sorted_as(remind_at=["2026-12-17T13:00"]).remind_at, [THURSDAY])
@@ -89,6 +91,12 @@ class RepeatingReminderTests(unittest.TestCase):
     def pending(self):
         return [datetime.fromisoformat(r["remind_at"]) for r in json.loads(self.vault.store[REMINDERS])]
 
+    def note(self):
+        return self.vault.store["Tasks/T.md"]
+
+    def finish(self):
+        self.vault.store["Tasks/T.md"] = properties.write(self.note(), "done", "true")
+
     def tap_stop(self, sender=ME):
         query = {"id": "q", "from": {"id": sender}, "data": "stop:7", "message": {}}
         handle({"update_id": 99, "callback_query": query}, ME, self.vault, self.telegram, broken)
@@ -119,7 +127,7 @@ class RepeatingReminderTests(unittest.TestCase):
         self.tick(THURSDAY + WEEK)
         self.assertEqual((len(self.telegram.sent), self.telegram.repeating, self.pending()), (2, [7], []))
 
-    def test_stop_button(self):
+    def test_stop_finishes_the_note(self):
         self.add()
         self.tick(THURSDAY)
         self.tap_stop(sender=2)
@@ -128,23 +136,64 @@ class RepeatingReminderTests(unittest.TestCase):
         self.tap_stop()
         self.assertEqual(self.telegram.edits, ["Stopped repeating: T", "This reminder has already stopped."])
         self.assertEqual(self.pending(), [])
-
-    def test_nothing_reaches_obsidian(self):
-        self.add()
-        self.tick(THURSDAY)
-        self.assertEqual([p for p in self.vault.store if not p.startswith(".brain/")], [])
-
-    def test_works_after_sorting_from_inbox(self):
-        handle(update("call"), ME, self.vault, FakeTelegram(), broken)
-        tick(ME, self.vault, self.telegram, lambda *a: sorted_as(), NOW)
-        self.assertIn("Repeats every week", self.telegram.sent[0])
-        self.assertEqual(self.pending(), [THURSDAY])
-        self.assertEqual([p for p in self.vault.store if p.endswith(".md")], [])
+        self.assertIn("done: true", self.note())
+        self.assertNotIn("repeat:", self.note())
+        self.assertIn("Note removed", undo(7, self.vault))
 
     def test_undo_cancels(self):
         self.add()
         self.assertIn("Reminder cancelled", undo(7, self.vault))
         self.assertEqual(self.pending(), [])
+
+    def test_done_is_for_one_day_only(self):
+        self.add()
+        self.finish()  # before 13:00, so no reminder is needed today
+        self.tick(THURSDAY)
+        self.assertEqual((self.telegram.sent, self.pending()), ([], [THURSDAY + WEEK]))
+        self.tick(THURSDAY + timedelta(days=6))
+        self.assertIn("done: true", self.note())
+        self.tick(THURSDAY + WEEK - timedelta(hours=12, minutes=59))
+        self.assertNotIn("done", self.note())
+        self.assertIn("due: 2026-12-31\n", self.note())
+        self.tick(THURSDAY + WEEK)
+        self.assertEqual(len(self.telegram.sent), 1)
+        self.assertIn("due: 2026-12-31\n", self.note())  # still listed after it was sent
+
+    def test_done_long_ago_does_not_hide_a_missed_day(self):
+        self.add()
+        self.finish()
+        self.tick(THURSDAY)
+        self.tick(THURSDAY + WEEK + timedelta(days=1))
+        self.assertEqual(len(self.telegram.sent), 1)
+
+    def test_twice_a_day_is_one_task(self):
+        self.add(remind_at=["2026-12-23T09:00", "2026-12-23T18:00"], repeat="daily")
+        self.assertIn("repeat: every day at 09:00, 18:00\n", self.note())
+        self.tick(at(2026, 12, 23, 9))
+        self.finish()
+        self.tick(at(2026, 12, 23, 18))
+        self.assertEqual(len(self.telegram.sent), 1)
+        self.tick(at(2026, 12, 24, 0, 1))
+        self.assertIn("due: 2026-12-24\n", self.note())
+        self.assertNotIn("done", self.note())
+
+    def test_day_starts_once_and_survives_a_deleted_note(self):
+        self.add()
+        self.tick(THURSDAY)
+        version = self.vault.version
+        for minute in (1, 2, 3):
+            self.tick(at(2026, 12, 31, 0, minute))
+        self.assertEqual(self.vault.version, version + 1)
+        del self.vault.store["Tasks/T.md"]
+        self.tick(THURSDAY + WEEK)
+        self.tick(THURSDAY + 2 * WEEK)
+        self.assertEqual(len(self.telegram.sent), 3)
+
+    def test_bot_changes_do_not_count_as_edits(self):
+        self.add()
+        self.tick(THURSDAY)
+        self.tick(THURSDAY + WEEK)
+        self.assertIn("Note removed", undo(7, self.vault))
 
     def test_conflict_does_not_resend(self):
         self.add()
